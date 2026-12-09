@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowRight, Building2, CheckCircle2, HardHat, Plus, Receipt, Truck, Wallet, Zap } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
-import { DEMO_TODAY } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { accounts, financials, monthlyCashFlow, sum } from "@/lib/calculations";
 import { formatMoney, formatMoneyShort } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -13,13 +13,14 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { CashFlowChart } from "@/components/charts/Charts";
 import { CashBookTable, ProjectsTable, useProjectRows } from "@/components/domain/tables";
 import { ClientPaymentForm, ExpenseForm, ProjectForm } from "@/components/forms/forms";
+import { GettingStarted } from "@/components/domain/GettingStarted";
 
 export default function DashboardPage() {
   const { data, session } = useStore();
   const lookup = useLookup();
   const [form, setForm] = useState<"payment" | "expense" | "project" | null>(null);
   const f = useMemo(() => financials(data), [data]);
-  const monthly = useMemo(() => monthlyCashFlow(data, DEMO_TODAY.slice(0, 7), 12), [data]);
+  const monthly = useMemo(() => monthlyCashFlow(data, todayIso().slice(0, 7), 12), [data]);
   const rows = useProjectRows();
   const count = (s: string) => data.projects.filter((p) => p.status === s).length;
 
@@ -52,6 +53,8 @@ export default function DashboardPage() {
           </>
         }
       />
+
+      <GettingStarted onNewProject={() => setForm("project")} />
 
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <StatCard label="Total projects" value={data.projects.length} icon={<Building2 className="size-5" />} tone="brand" hint={`${count("PLANNING")} planning · ${count("ON_HOLD")} on hold`} />

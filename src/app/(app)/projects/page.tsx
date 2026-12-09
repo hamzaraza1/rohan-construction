@@ -54,6 +54,8 @@ export default function ProjectsPage() {
 
       {view === "table" ? (
         <Card><ProjectsTable rows={all.filter((p) => !status || p.status === status)} toolbar={filters} /></Card>
+      ) : all.length === 0 ? (
+        <Card><EmptyState title="No projects yet" description="Create your first project to start recording payments, ledgers and expenses." action={<Button onClick={() => setForm(true)}><Plus className="size-4" /> New project</Button>} /></Card>
       ) : rows.length === 0 ? (
         <Card><EmptyState title="No projects found" description="Try another search or status." /></Card>
       ) : (

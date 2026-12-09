@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, ChevronDown, HardHat, LogOut, Menu, Search, Settings, Truck } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/lib/store";
-import { DEMO_TODAY } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 
 function GlobalSearch() {
@@ -128,7 +128,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         <Link href="/" className="font-semibold text-slate-900 md:hidden">Rohan Construction</Link>
         <GlobalSearch />
         <div className="ml-auto flex items-center gap-3">
-          <span className="hidden text-sm text-slate-500 xl:inline">{formatDate(DEMO_TODAY)}</span>
+          <span className="hidden text-sm text-slate-500 xl:inline" suppressHydrationWarning>{formatDate(todayIso())}</span>
           <UserMenu />
         </div>
       </div>

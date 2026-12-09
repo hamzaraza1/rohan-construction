@@ -5,10 +5,10 @@
 // from Settings. Stage 2 replaces this with the real API and database.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
-import { createMockData } from "./mock-data";
+import { createEmptyData, createMockData } from "./mock-data";
 import type { CollectionKey, DataState } from "./types";
 
-const STORAGE_KEY = "rohan-simple-data-v1";
+const STORAGE_KEY = "rohan-data-v2";
 const SESSION_KEY = "rohan-simple-session-v1";
 
 type Item<K extends CollectionKey> = DataState[K][number];
@@ -48,7 +48,8 @@ interface StoreValue {
   update: <K extends CollectionKey>(key: K, id: string, patch: Partial<Item<K>>) => void;
   remove: (key: CollectionKey, id: string) => void;
   updateSettings: (patch: Partial<DataState["settings"]>) => void;
-  reset: () => void;
+  /** Replace all data with an empty start or the sample data. */
+  reset: (to?: "empty" | "sample") => void;
   session: Session;
   setSession: (s: Session) => void;
   /** False until saved demo data has been read from the browser. */
@@ -84,7 +85,7 @@ function readStorage<T>(key: string): T | undefined {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [root, dispatch] = useReducer(rootReducer, undefined, () => ({ data: createMockData(), session: DEFAULT_SESSION, loaded: false }));
+  const [root, dispatch] = useReducer(rootReducer, undefined, () => ({ data: createEmptyData(), session: DEFAULT_SESSION, loaded: false }));
   const { data, session, loaded } = root;
 
   useEffect(() => {
@@ -120,13 +121,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       update: (key, id, patch) => dispatch({ type: "update", key, id, patch: patch as object }),
       remove: (key, id) => dispatch({ type: "remove", key, id }),
       updateSettings: (patch) => dispatch({ type: "settings", patch }),
-      reset: () => {
+      reset: (to = "empty") => {
         try {
           localStorage.removeItem(STORAGE_KEY);
         } catch {
           /* ignore */
         }
-        dispatch({ type: "replace", state: createMockData() });
+        dispatch({ type: "replace", state: to === "sample" ? createMockData() : createEmptyData() });
       },
       session,
       setSession,

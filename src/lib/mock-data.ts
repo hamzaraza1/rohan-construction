@@ -1,8 +1,9 @@
-// Deterministic demo data for the Stage 1 frontend. Same output on every load.
+// Data for the Stage 1 frontend: an empty start, or deterministic sample data
+// (same output every time) that can be loaded from Settings.
 
 import type { ClientPayment, DataState, Expense, LedgerEntry, Party, PartyType, PaymentMethod, Project, Withdrawal } from "./types";
 
-/** The demo's "today". Dates in demo data never go past this. */
+/** Sample data is generated up to this date. */
 export const DEMO_TODAY = "2026-12-09";
 
 export const EXPENSE_CATEGORIES = [
@@ -107,6 +108,19 @@ function months(from: string, to: string) {
     }
   }
   return out;
+}
+
+export const DEFAULT_SETTINGS: DataState["settings"] = {
+  companyName: "Rohan Construction",
+  phone: "042-35700123",
+  address: "Office 12, Commercial Area, DHA Phase 5, Lahore",
+  adminName: "Hamza Raza",
+  adminEmail: "hamza@rohanconstruction.pk",
+};
+
+/** A clean start: no projects or entries. Partners are kept so withdrawals can be recorded (edit them in Settings). */
+export function createEmptyData(): DataState {
+  return { projects: [], clientPayments: [], vendors: [], contractors: [], ledger: [], expenses: [], partners: PARTNERS.map((p) => ({ ...p })), withdrawals: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
 export function createMockData(): DataState {
@@ -244,12 +258,6 @@ export function createMockData(): DataState {
     expenses: byDate(expenses),
     partners: PARTNERS,
     withdrawals: byDate(withdrawals),
-    settings: {
-      companyName: "Rohan Construction",
-      phone: "042-35700123",
-      address: "Office 12, Commercial Area, DHA Phase 5, Lahore",
-      adminName: "Hamza Raza",
-      adminEmail: "hamza@rohanconstruction.pk",
-    },
+    settings: { ...DEFAULT_SETTINGS },
   };
 }

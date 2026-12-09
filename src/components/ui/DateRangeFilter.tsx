@@ -1,6 +1,6 @@
 "use client";
 
-import { DEMO_TODAY } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { FilterSelect } from "./DataTable";
 
 export type DatePreset = "all" | "this_month" | "last_month" | "last_30" | "last_90" | "this_year" | "custom";
@@ -19,7 +19,7 @@ const shift = (iso: string, days: number) => {
 };
 
 export function resolveRange(r: DateRange): { from?: string; to?: string } {
-  const today = DEMO_TODAY;
+  const today = todayIso();
   switch (r.preset) {
     case "all":
       return {};
@@ -61,9 +61,9 @@ export function DateRangeFilter({ value, onChange }: { value: DateRange; onChang
       </FilterSelect>
       {value.preset === "custom" && (
         <>
-          <input type="date" aria-label="From date" value={value.from ?? ""} max={value.to || DEMO_TODAY} onChange={(e) => onChange({ ...value, from: e.target.value })} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm" />
+          <input type="date" aria-label="From date" value={value.from ?? ""} max={value.to || todayIso()} onChange={(e) => onChange({ ...value, from: e.target.value })} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm" />
           <span className="text-sm text-slate-400">to</span>
-          <input type="date" aria-label="To date" value={value.to ?? ""} min={value.from} max={DEMO_TODAY} onChange={(e) => onChange({ ...value, to: e.target.value })} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm" />
+          <input type="date" aria-label="To date" value={value.to ?? ""} min={value.from} max={todayIso()} onChange={(e) => onChange({ ...value, to: e.target.value })} className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm" />
         </>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw } from "lucide-react";
+import { Database, Eraser, Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { checkEmail, required, useForm, type Errors } from "@/lib/form";
 import { sum } from "@/lib/calculations";
@@ -23,7 +23,7 @@ export default function SettingsPage() {
   const { data, updateSettings, remove, reset } = useStore();
   const toast = useToast();
   const [partnerForm, setPartnerForm] = useState<{ partner?: Partner } | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"empty" | "sample" | null>(null);
   const { bind, errors, handleSubmit } = useForm<F>({ ...data.settings }, (v) => {
     const e: Errors<F> = {};
     const req = { companyName: "Company name", adminName: "Admin name" } as const;
@@ -43,7 +43,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Company details, partners and demo data" />
+      <PageHeader title="Settings" description="Company details, partners and data" />
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title="Company & login" />
@@ -99,26 +99,32 @@ export default function SettingsPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Demo data" description="Everything you add is saved in this browser only, until the real database is built in Stage 2." />
-            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-              <p className="text-sm text-slate-600">Undo all your changes and load the original sample data.</p>
-              <Button variant="secondary" onClick={() => setConfirm(true)}><RotateCcw className="size-4" /> Reset demo data</Button>
+            <CardHeader title="Data" description="Everything is saved in this browser only, until the real database is built in Stage 2." />
+            <div className="divide-y divide-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <p className="max-w-sm text-sm text-slate-600"><b className="text-slate-900">Clear all data.</b> Removes every project and entry so you can start fresh. Partners and company details are kept.</p>
+                <Button variant="secondary" onClick={() => setConfirm("empty")}><Eraser className="size-4" /> Clear all data</Button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <p className="max-w-sm text-sm text-slate-600"><b className="text-slate-900">Load sample data.</b> Fills the app with 7 example projects to see how it looks when in use. Replaces your entries.</p>
+                <Button variant="secondary" onClick={() => setConfirm("sample")}><Database className="size-4" /> Load sample data</Button>
+              </div>
             </div>
           </Card>
         </div>
       </div>
       {partnerForm && <PartnerForm partner={partnerForm.partner} onClose={() => setPartnerForm(null)} />}
       <ConfirmDialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
         onConfirm={() => {
-          reset();
-          toast("Demo data restored");
+          reset(confirm ?? "empty");
+          toast(confirm === "sample" ? "Sample data loaded" : "All data cleared");
           setTimeout(() => window.location.reload(), 300);
         }}
-        title="Reset demo data?"
-        message="All entries you added or changed in this browser will be lost."
-        confirmLabel="Reset"
+        title={confirm === "sample" ? "Load sample data?" : "Clear all data?"}
+        message={confirm === "sample" ? "Your own entries in this browser will be replaced by the sample projects." : "Every project, payment, ledger entry, expense and withdrawal in this browser will be deleted."}
+        confirmLabel={confirm === "sample" ? "Load sample data" : "Clear all data"}
       />
     </>
   );

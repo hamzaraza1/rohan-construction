@@ -10,9 +10,13 @@ Simple project and money tracking for Rohan Construction.
 | 2 | PostgreSQL, Prisma, login, APIs, file uploads | Waits for frontend approval |
 | 3 | Testing, Docker, Hostinger KVM 2 deployment, HTTPS, backups | After Stage 2 |
 
-Stage 1 has **no database, no backend and no real login**. All data is demo data held in the
-browser (localStorage), so anything you add survives a refresh in that browser.
-**Settings → Reset demo data** restores the original sample data.
+Stage 1 has **no database, no backend and no real login**. Data is held in the browser
+(localStorage), so anything you add survives a refresh, but only in that browser.
+
+The app **starts empty**, and the dashboard shows a step-by-step "Getting started" guide.
+In **Settings → Data** you can:
+- **Clear all data:** start fresh.
+- **Load sample data:** 7 example projects.
 
 ## Run it
 
@@ -46,7 +50,7 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 - **Partner withdrawals:** partner-wise and project-wise.
 - **Reports:** project-wise, cash book, vendor ledgers, contractor ledgers, client payments,
   site expenses, withdrawals. Export to Excel (CSV) or print / save as PDF.
-- **Settings:** company details, admin login email, partners, reset demo data.
+- **Settings:** company details, admin login email, partners, clear data / load sample data.
 
 ## Money rules
 
@@ -66,7 +70,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (37 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (40 checks). Among them:
 - form validation
 - creating a project
 - vendor and contractor site ledgers with running balance
@@ -76,7 +80,7 @@ E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app runni
 - Excel export
 - saving after reload
 - mobile navigation
-- demo reset
+- empty start, sample data and clearing data
 
 ## Code layout
 

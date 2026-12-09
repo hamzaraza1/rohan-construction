@@ -4,7 +4,8 @@ import { Suspense, useMemo, useState } from "react";
 import { BookOpen, Building2, HandCoins, HardHat, Receipt, Truck, Wallet } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
 import { useTab } from "@/lib/use-tab";
-import { DEMO_TODAY, EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, formatMoneyShort, PAYMENT_METHOD_LABELS, PROJECT_STATUS_LABELS } from "@/lib/format";
 import type { PartyType } from "@/lib/types";
@@ -207,7 +208,7 @@ function Reports() {
   }, [report, data, projectId, range, extra, lookup]);
 
   const r = resolveRange(range);
-  const subtitle = [projectId ? pName(projectId) : "All projects", usesDates ? (r.from ? `${formatDate(r.from)} to ${formatDate(r.to ?? DEMO_TODAY)}` : "All dates") : `As of ${formatDate(DEMO_TODAY)}`].join(" · ");
+  const subtitle = [projectId ? pName(projectId) : "All projects", usesDates ? (r.from ? `${formatDate(r.from)} to ${formatDate(r.to ?? todayIso())}` : "All dates") : `As of ${formatDate(todayIso())}`].join(" · ");
 
   return (
     <>
@@ -243,7 +244,7 @@ function Reports() {
           </div>
           <Card>
             <CardHeader title={`${meta.label} report`} description={`${meta.description} · ${subtitle}`} />
-            <ReportTable title={`${meta.label} report`} subtitle={subtitle} filename={`rohan-${report}-${DEMO_TODAY}`} rows={rows as never[]} columns={columns as ReportColumn<never>[]} />
+            <ReportTable title={`${meta.label} report`} subtitle={subtitle} filename={`rohan-${report}-${todayIso()}`} rows={rows as never[]} columns={columns as ReportColumn<never>[]} />
           </Card>
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type ChangeEvent, type FormEvent } from "react";
-import { DEMO_TODAY } from "./mock-data";
+import { todayIso } from "./dates";
 
 export type Errors<T> = Partial<Record<keyof T, string>>;
 
@@ -82,7 +82,7 @@ export const required = (s: unknown, label = "This field") => (String(s ?? "").t
 export function checkDate(s: string, { notFuture = true, min }: { notFuture?: boolean; min?: string } = {}) {
   if (!s) return "Date is required";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "Enter a valid date";
-  if (notFuture && s > DEMO_TODAY) return "Date cannot be in the future";
+  if (notFuture && s > todayIso()) return "Date cannot be in the future";
   if (min && s < min) return "Date is before the start date";
   return undefined;
 }
@@ -102,4 +102,4 @@ export function clean<T extends Record<string, unknown>>(errs: T) {
   return Object.fromEntries(Object.entries(errs).filter(([, v]) => v)) as T;
 }
 
-export const today = () => DEMO_TODAY;
+export const today = () => todayIso();

@@ -32,6 +32,18 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(BASE + "/");
   check("signs in to dashboard", await visible(page.getByRole("heading", { name: "Company overview" })));
+  check("starts empty with getting-started guide", (await visible(page.getByText("Getting started"))) && (await visible(page.getByText("0 of 5 steps done"))));
+  await page.getByRole("button", { name: /Create your first project/ }).click();
+  check("guide opens new project form", await visible(dialog().getByText("New project")));
+  await page.keyboard.press("Escape");
+
+  // Load the sample projects for the rest of the checks
+  await page.goto(BASE + "/settings");
+  await page.getByRole("button", { name: "Load sample data" }).click();
+  await dialog().getByRole("button", { name: "Load sample data" }).click();
+  await page.waitForTimeout(1200);
+  await page.goto(BASE + "/projects");
+  check("sample data loads", await visible(page.getByText("DHA Phase 6 House")));
 
   // 2. Create project (single With Material type, no type selector)
   await page.goto(BASE + "/projects");
@@ -132,7 +144,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.getByLabel("Category").selectOption("");
   await page.getByLabel("Date range").selectOption("this_month");
   const dates = await page.locator("tbody tr td:first-child").allInnerTexts();
-  check("date filter: this month only", dates.length > 0 && dates.every((d) => d.includes("Dec 2026")));
+  check("date filter: this month only", dates.length > 0 && dates.every((d) => d.includes(new Date().toLocaleString("en-GB", { month: "short", year: "numeric" }).replace(/^(\w+) (\d+)$/, "$1 $2"))));
 
   // 7. Delete with confirmation
   await page.getByLabel("Date range").selectOption("all");
@@ -176,13 +188,13 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("mobile modal opens", await visible(mp.getByRole("dialog")));
   await m.close();
 
-  // 12. Reset demo data
+  // 12. Clear all data
   await page.goto(BASE + "/settings");
-  await page.getByRole("button", { name: "Reset demo data" }).click();
-  await dialog().getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Clear all data" }).click();
+  await dialog().getByRole("button", { name: "Clear all data" }).click();
   await page.waitForTimeout(1200);
   await page.goto(BASE + "/projects");
-  check("reset removes added project", (await page.getByText("Test Garden Town House").count()) === 0);
+  check("clear all data empties projects", await visible(page.getByText("No projects yet")));
 
   check("no page errors", errors.length === 0, errors.join(" | "));
   console.log(`\n${pass} passed, ${fail} failed`);

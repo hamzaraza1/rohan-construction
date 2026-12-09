@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { sum } from "@/lib/calculations";
-import { DEMO_TODAY, EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, StatCard } from "@/components/ui/Card";
@@ -17,7 +18,7 @@ export default function ExpensesPage() {
   const { data } = useStore();
   const [form, setForm] = useState(false);
   const total = sum(data.expenses, (e) => e.amount);
-  const month = sum(data.expenses.filter((e) => e.date.startsWith(DEMO_TODAY.slice(0, 7))), (e) => e.amount);
+  const month = sum(data.expenses.filter((e) => e.date.startsWith(todayIso().slice(0, 7))), (e) => e.amount);
   const misc = sum(data.expenses.filter((e) => e.category === "Miscellaneous"), (e) => e.amount);
   const byCat = useMemo(() => EXPENSE_CATEGORIES.map((c) => ({ name: c, value: sum(data.expenses.filter((e) => e.category === c), (e) => e.amount) })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value), [data.expenses]);
   return (

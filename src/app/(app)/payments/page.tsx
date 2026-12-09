@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { financials, sum } from "@/lib/calculations";
-import { DEMO_TODAY } from "@/lib/mock-data";
+import { todayIso } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, StatCard } from "@/components/ui/Card";
@@ -16,7 +16,7 @@ export default function PaymentsPage() {
   const { data } = useStore();
   const [form, setForm] = useState(false);
   const f = useMemo(() => financials(data), [data]);
-  const month = sum(data.clientPayments.filter((c) => c.date.startsWith(DEMO_TODAY.slice(0, 7))), (c) => c.amount);
+  const month = sum(data.clientPayments.filter((c) => c.date.startsWith(todayIso().slice(0, 7))), (c) => c.amount);
   return (
     <>
       <PageHeader title="Client payments" description="Money received from clients, by cash, bank transfer or cheque" actions={<Button onClick={() => setForm(true)}><Plus className="size-4" /> Record payment</Button>} />
