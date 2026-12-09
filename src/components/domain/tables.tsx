@@ -69,7 +69,7 @@ export function ProjectsTable({ rows, toolbar, search = true }: { rows: ProjectR
     { key: "received", header: "Received", align: "right", sortValue: (r) => r.f.received, render: (r) => money(r.f.received) },
     { key: "spent", header: "Expenses", align: "right", sortValue: (r) => r.f.totalExpenses, render: (r) => money(r.f.totalExpenses) },
     { key: "cash", header: "Cash in hand", align: "right", sortValue: (r) => r.f.cash, render: (r) => <span className={cn("font-semibold", r.f.cash < 0 ? "text-red-700" : "text-slate-900")}>{money(r.f.cash)}</span> },
-    { key: "payable", header: "Payable", align: "right", sortValue: (r) => r.f.vendorPayable + r.f.contractorPayable, render: (r) => <BalanceText value={r.f.vendorPayable + r.f.contractorPayable} /> },
+    { key: "payable", header: "Owed to contractors", align: "right", sortValue: (r) => r.f.contractorPayable, render: (r) => <BalanceText value={r.f.contractorPayable} /> },
   ];
   return (
     <DataTable
@@ -89,7 +89,7 @@ export function ProjectsTable({ rows, toolbar, search = true }: { rows: ProjectR
           <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.f.received))}</td>
           <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.f.totalExpenses))}</td>
           <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.f.cash))}</td>
-          <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.f.vendorPayable + r.f.contractorPayable))}</td>
+          <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.f.contractorPayable))}</td>
         </tr>
       )}
     />
@@ -159,8 +159,9 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
   const [kind, setKind] = useState("");
   const [range, setRange] = useState<DateRange>(ALL_TIME);
   const L = PARTY_LABELS[type];
-  const single = Boolean(partyId && projectId);
-  const parties = type === "VENDOR" ? lookup.vendor : lookup.contractor;
+  const isVendor = type === "VENDOR";
+  const single = !isVendor && Boolean(partyId && projectId);
+  const parties = isVendor ? lookup.vendor : lookup.contractor;
 
   const rows = useMemo(() => {
     const es = data.ledger.filter((e) => e.partyType === type && (!partyId || e.partyId === partyId) && (!projectId || e.projectId === projectId));
@@ -174,7 +175,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
     ...(projectId ? [] : [{ key: "project", header: "Site", render: (r: R) => <ProjectCell projectId={r.projectId} /> }]),
     {
       key: "desc",
-      header: "Description",
+      header: isVendor ? "Material / note" : "Description",
       render: (r) => (
         <div className="min-w-40">
           {r.items?.length ? (
@@ -192,16 +193,23 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
             <span className="text-slate-800">{r.description}</span>
           )}
           {(r.billNo || (r.items?.length && r.description)) && <span className="block text-xs text-slate-500">{[r.billNo && `Bill # ${r.billNo}`, r.items?.length ? r.description : ""].filter(Boolean).join(" · ")}</span>}
-          {r.kind === "PAYMENT" && r.method && <span className="block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}
+          {r.kind === "PAYMENT" && r.method && !isVendor && <span className="block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}
         </div>
       ),
     },
-    { key: "bill", header: "Bill", align: "right", render: (r) => (r.kind === "BILL" ? money(r.amount) : <span className="text-slate-300">—</span>) },
-    { key: "paid", header: "Paid", align: "right", render: (r) => (r.kind === "PAYMENT" ? <span className="text-emerald-700">{money(r.amount)}</span> : <span className="text-slate-300">—</span>) },
+    ...(isVendor
+      ? [
+          { key: "method", header: "Paid by", render: (r: R) => <span className="whitespace-nowrap text-slate-600">{r.method ? PAYMENT_METHOD_LABELS[r.method] : "—"}{r.reference && <span className="block text-xs text-slate-500">{r.reference}</span>}</span> },
+          { key: "paid", header: "Amount paid", align: "right" as const, render: (r: R) => <span className="font-semibold text-slate-900">{money(r.amount)}</span> },
+        ]
+      : [
+          { key: "bill", header: "Bill", align: "right" as const, render: (r: R) => (r.kind === "BILL" ? money(r.amount) : <span className="text-slate-300">—</span>) },
+          { key: "paid", header: "Paid", align: "right" as const, render: (r: R) => (r.kind === "PAYMENT" ? <span className="text-emerald-700">{money(r.amount)}</span> : <span className="text-slate-300">—</span>) },
+        ]),
     ...(single ? [{ key: "running", header: "Balance", align: "right" as const, render: (r: R) => <BalanceText value={r.running} /> }] : []),
     { key: "actions", header: <span className="sr-only">Actions</span>, render: (r) => <RowActions onEdit={() => setEdit(r)} onDelete={() => remove("ledger", r.id)} deleteTitle={`Delete this ${r.kind === "BILL" ? "bill" : "payment"}?`} /> },
   ];
-  const lead = columns.length - (single ? 4 : 3);
+  const lead = columns.length - (isVendor ? 2 : single ? 4 : 3);
 
   return (
     <>
@@ -212,21 +220,31 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
         pageSize={25}
         searchText={(r) => `${r.description} ${r.items?.map((i) => `${i.name} ${i.size ?? ""}`).join(" ") ?? ""} ${r.billNo ?? ""} ${r.reference ?? ""} ${parties.get(r.partyId)?.name ?? ""} ${lookup.project.get(r.projectId)?.name ?? ""}`}
         searchPlaceholder="Search item, description, bill no…"
-        emptyTitle="No ledger entries yet"
-        emptyDescription={`Add a ${L.billLabel.toLowerCase()} or a payment to start this ledger.`}
+        emptyTitle={isVendor ? "No payments yet" : "No ledger entries yet"}
+        emptyDescription={isVendor ? "Add a payment to this vendor to start." : `Add a ${L.billLabel.toLowerCase()} or a payment to start this ledger.`}
         toolbar={
           <>
-            <FilterSelect label="Entry type" value={kind} onChange={setKind}>
-              <option value="">Bills & payments</option>
-              <option value="BILL">Bills only</option>
-              <option value="PAYMENT">Payments only</option>
-            </FilterSelect>
+            {!isVendor && (
+              <FilterSelect label="Entry type" value={kind} onChange={setKind}>
+                <option value="">Bills & payments</option>
+                <option value="BILL">Bills only</option>
+                <option value="PAYMENT">Payments only</option>
+              </FilterSelect>
+            )}
             <DateRangeFilter value={range} onChange={setRange} />
           </>
         }
         footer={(rs) => {
           const billed = sum(rs.filter((r) => r.kind === "BILL"), (r) => r.amount);
           const paid = sum(rs.filter((r) => r.kind === "PAYMENT"), (r) => r.amount);
+          if (isVendor)
+            return (
+              <tr>
+                <td className="px-4 py-3" colSpan={lead}>Total paid ({rs.length})</td>
+                <td className="tabular px-4 py-3 text-right">{money(paid)}</td>
+                <td />
+              </tr>
+            );
           return (
             <tr>
               <td className="px-4 py-3" colSpan={lead}>Total</td>
@@ -249,27 +267,42 @@ export function AccountsTable({ type, partyId, projectId, onSelect }: { type: Pa
   const lookup = useLookup();
   const router = useRouter();
   const L = PARTY_LABELS[type];
-  const parties = type === "VENDOR" ? lookup.vendor : lookup.contractor;
+  const isVendor = type === "VENDOR";
+  const parties = isVendor ? lookup.vendor : lookup.contractor;
   const rows = useMemo(() => accounts(data, { partyType: type, partyId, projectId }).map((a) => ({ ...a, key: `${a.partyId}-${a.projectId}` })), [data, type, partyId, projectId]);
   type R = (typeof rows)[number];
   const columns: Column<R>[] = [
     ...(partyId ? [] : [{ key: "party", header: L.one, sortValue: (r: R) => parties.get(r.partyId)?.name ?? "", render: (r: R) => <span className="font-medium text-brand-700">{parties.get(r.partyId)?.name}<span className="block text-xs font-normal text-slate-500">{parties.get(r.partyId)?.work}</span></span> }]),
     ...(projectId ? [] : [{ key: "project", header: "Site", sortValue: (r: R) => lookup.project.get(r.projectId)?.name ?? "", render: (r: R) => <span className="font-medium text-slate-800">{lookup.project.get(r.projectId)?.name}<span className="block text-xs font-normal text-slate-500">{lookup.project.get(r.projectId)?.code}</span></span> }]),
-    { key: "billed", header: "Total bills", align: "right", sortValue: (r) => r.billed, render: (r) => money(r.billed) },
-    { key: "paid", header: "Total paid", align: "right", sortValue: (r) => r.paid, render: (r) => money(r.paid) },
-    { key: "balance", header: "Balance", align: "right", sortValue: (r) => r.balance, render: (r) => <BalanceText value={r.balance} /> },
-    { key: "last", header: "Last entry", sortValue: (r) => r.lastDate ?? "", render: (r) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.lastDate)}</span> },
+    ...(isVendor
+      ? [
+          { key: "entries", header: "Payments", align: "right" as const, sortValue: (r: R) => r.entries, render: (r: R) => r.entries },
+          { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.paid, render: (r: R) => <span className="font-semibold">{money(r.paid)}</span> },
+        ]
+      : [
+          { key: "billed", header: "Total bills", align: "right" as const, sortValue: (r: R) => r.billed, render: (r: R) => money(r.billed) },
+          { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.paid, render: (r: R) => money(r.paid) },
+          { key: "balance", header: "Balance", align: "right" as const, sortValue: (r: R) => r.balance, render: (r: R) => <BalanceText value={r.balance} /> },
+        ]),
+    { key: "last", header: isVendor ? "Last payment" : "Last entry", sortValue: (r) => r.lastDate ?? "", render: (r) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.lastDate)}</span> },
   ];
   return (
     <DataTable
       rows={rows}
       columns={columns}
       rowKey={(r) => r.key}
-      initialSort={{ key: "balance", dir: "desc" }}
+      initialSort={{ key: isVendor ? "paid" : "balance", dir: "desc" }}
       onRowClick={(r) => (onSelect ? onSelect(r.projectId) : router.push(`${L.path}/${r.partyId}?site=${r.projectId}`))}
       hidePagination={rows.length <= 10}
       emptyTitle={`No ${L.one.toLowerCase()} ledgers yet`}
-      footer={(rs) => (
+      footer={(rs) => isVendor ? (
+        <tr>
+          <td className="px-4 py-3" colSpan={columns.length - 3}>Total</td>
+          <td className="tabular px-4 py-3 text-right">{sum(rs, (r) => r.entries)}</td>
+          <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.paid))}</td>
+          <td />
+        </tr>
+      ) : (
         <tr>
           <td className="px-4 py-3" colSpan={columns.length - 4}>Total</td>
           <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.billed))}</td>
@@ -458,14 +491,14 @@ export function CashBookTable({ projectId, limit }: { projectId?: string; limit?
 
 // ------------------------------------------------------ material received
 
-/** Total quantity of each item received (from vendor bills), e.g. Steel 12mm: 7.5 Ton. */
+/** Total quantity of each item received (from vendor payments), e.g. Steel 12mm: 7.5 Ton. */
 export function MaterialSummary({ partyId, projectId }: { partyId?: string; projectId?: string }) {
   const { data } = useStore();
   const lookup = useLookup();
   const rows = useMemo(() => {
     const map = new Map<string, { key: string; name: string; size?: string; unit: string; quantity: number; amount: number; bills: number; vendors: Set<string> }>();
     for (const e of data.ledger) {
-      if (e.partyType !== "VENDOR" || e.kind !== "BILL" || !e.items) continue;
+      if (e.partyType !== "VENDOR" || !e.items) continue;
       if ((partyId && e.partyId !== partyId) || (projectId && e.projectId !== projectId)) continue;
       for (const it of e.items) {
         const key = `${it.name.toLowerCase()}|${(it.size ?? "").toLowerCase()}|${it.unit}`;
@@ -486,7 +519,7 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
     { key: "qty", header: "Total received", align: "right", sortValue: (r) => r.quantity, render: (r) => <span className="font-semibold">{formatQty(r.quantity)} {r.unit}</span> },
     { key: "rate", header: "Avg. rate", align: "right", render: (r) => money(r.quantity ? r.amount / r.quantity : 0) },
     { key: "amount", header: "Amount", align: "right", sortValue: (r) => r.amount, render: (r) => money(r.amount) },
-    { key: "bills", header: "Bills", align: "center", render: (r) => r.bills },
+    { key: "bills", header: "Entries", align: "center", render: (r) => r.bills },
   ];
   return (
     <DataTable
@@ -495,7 +528,7 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
       rowKey={(r) => r.key}
       hidePagination={rows.length <= 10}
       emptyTitle="No material received yet"
-      emptyDescription="Material bills with items will be totalled here."
+      emptyDescription="Vendor payments with material items will be totalled here."
       footer={(rs) => (
         <tr>
           <td className="px-4 py-3" colSpan={columns.length - 3}>Total</td>

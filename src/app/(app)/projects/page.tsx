@@ -88,8 +88,8 @@ export default function ProjectsPage() {
                   <dd className={cn("tabular font-semibold", p.f.cash < 0 ? "text-red-700" : "text-slate-900")}>{formatMoney(p.f.cash)}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Payable</dt>
-                  <dd className="tabular"><BalanceText value={p.f.vendorPayable + p.f.contractorPayable} /></dd>
+                  <dt className="text-slate-500">Owed to contractors</dt>
+                  <dd className="tabular"><BalanceText value={p.f.contractorPayable} /></dd>
                 </div>
               </dl>
             </Link>

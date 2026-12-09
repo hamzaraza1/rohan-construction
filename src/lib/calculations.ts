@@ -1,12 +1,14 @@
 // Every money formula in the app lives here, so the rules are easy to check.
 //
-//   Ledger balance (per vendor/contractor, per site) = bills − payments
+//   Vendors: simple payment entries (with material details). No balance.
+//   Contractor ledger balance (per contractor, per site) = bills − payments
 //     positive = we still owe them, negative = advance sitting with them
 //   Total expenses = vendor payments + contractor payments + site expenses
 //   Available cash = client payments − total expenses − partner withdrawals
 //   Partner withdrawals reduce cash but are NOT an expense.
 
 import type { DataState, LedgerEntry, PartyType } from "./types";
+import { itemLabel } from "./format";
 
 export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
 
@@ -74,10 +76,7 @@ export interface Financials {
   totalExpenses: number;
   withdrawals: number;
   cash: number;
-  vendorBilled: number;
   contractorBilled: number;
-  vendorPayable: number;
-  vendorAdvance: number;
   contractorPayable: number;
   contractorAdvance: number;
 }
@@ -95,7 +94,6 @@ export function financials(data: DataState, projectId?: string): Financials {
   const siteExpenses = sum(on(data.expenses), (e) => e.amount);
   const withdrawals = sum(on(data.withdrawals), (w) => w.amount);
   const totalExpenses = vendorPaid + contractorPaid + siteExpenses;
-  const v = dues(accounts(data, { partyType: "VENDOR", projectId }));
   const c = dues(accounts(data, { partyType: "CONTRACTOR", projectId }));
   return {
     contractAmount,
@@ -107,10 +105,7 @@ export function financials(data: DataState, projectId?: string): Financials {
     totalExpenses,
     withdrawals,
     cash: received - totalExpenses - withdrawals,
-    vendorBilled: billed("VENDOR"),
     contractorBilled: billed("CONTRACTOR"),
-    vendorPayable: v.payable,
-    vendorAdvance: v.advance,
     contractorPayable: c.payable,
     contractorAdvance: c.advance,
   };
@@ -157,7 +152,7 @@ export function cashBook(data: DataState, projectId?: string): CashRow[] {
         projectId: e.projectId,
         party: (e.partyType === "VENDOR" ? vendor : contractor).get(e.partyId) ?? "",
         partyHref: `${e.partyType === "VENDOR" ? "/vendors" : "/contractors"}/${e.partyId}?site=${e.projectId}`,
-        description: e.description,
+        description: e.items?.length ? [e.items.map(itemLabel).join(", "), e.description].filter(Boolean).join(" · ") : e.description,
         inflow: 0,
         outflow: e.amount,
       })),

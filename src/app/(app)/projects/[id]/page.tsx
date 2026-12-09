@@ -47,7 +47,7 @@ function ProjectPage() {
   const add = (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="secondary" onClick={() => setForm("payment")}><ArrowDownLeft className="size-4" /> Client payment</Button>
-      <Button size="sm" variant="secondary" onClick={() => setForm("VENDOR")}><Truck className="size-4" /> Vendor entry</Button>
+      <Button size="sm" variant="secondary" onClick={() => setForm("VENDOR")}><Truck className="size-4" /> Vendor payment</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("CONTRACTOR")}><HardHat className="size-4" /> Contractor entry</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("expense")}><Receipt className="size-4" /> Site expense</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("withdrawal")}><HandCoins className="size-4" /> Withdrawal</Button>
@@ -79,7 +79,7 @@ function ProjectPage() {
         <StatCard label="Received from client" value={formatMoney(f.received)} hint={`${formatMoney(f.clientDue)} still to receive`} tone="positive" />
         <StatCard label="Total expenses" value={formatMoney(f.totalExpenses)} hint="Vendors + contractors + site" />
         <StatCard label="Cash in hand" value={formatMoney(f.cash)} hint={`After ${formatMoney(f.withdrawals)} withdrawals`} tone={f.cash < 0 ? "negative" : "brand"} />
-        <StatCard label="Payable" value={formatMoney(f.vendorPayable + f.contractorPayable)} hint={`Vendors ${formatMoney(f.vendorPayable)} · Contractors ${formatMoney(f.contractorPayable)}`} tone="warning" />
+        <StatCard label="Owed to contractors" value={formatMoney(f.contractorPayable)} hint={`Paid to vendors ${formatMoney(f.vendorPaid)}`} tone="warning" />
       </div>
 
       <div className="no-print mt-6">{add}</div>
@@ -147,8 +147,7 @@ function ProjectPage() {
               <CardHeader title="Ledgers on this site" />
               <DetailList
                 items={[
-                  ["Vendor bills", formatMoney(f.vendorBilled)],
-                  ["Vendor balance", <BalanceText key="v" value={f.vendorPayable - f.vendorAdvance} />],
+                  ["Paid to vendors", formatMoney(f.vendorPaid)],
                   ["Contractor bills", formatMoney(f.contractorBilled)],
                   ["Contractor balance", <BalanceText key="c" value={f.contractorPayable - f.contractorAdvance} />],
                 ]}
@@ -160,13 +159,13 @@ function ProjectPage() {
       {tab === "payments" && <Card><ClientPaymentsTable projectId={id} /></Card>}
       {tab === "vendors" && (
         <Card>
-          <CardHeader title="Vendor ledgers for this site" description="Click a row to open that vendor's ledger for this site" />
+          <CardHeader title="Vendor payments on this site" description="Click a row to see that vendor's payments for this site" />
           <AccountsTable type="VENDOR" projectId={id} />
         </Card>
       )}
       {tab === "vendors" && (
         <Card className="mt-6">
-          <CardHeader title="Material received at this site" description="Total of every item from all vendor bills" />
+          <CardHeader title="Material received at this site" description="Total of every item from all vendor payments" />
           <MaterialSummary projectId={id} />
         </Card>
       )}

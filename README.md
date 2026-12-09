@@ -42,22 +42,23 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 - **Projects:** one contract type only (**With Material**). Cards and table view. Project page tabs:
   overview, client payments, vendors, contractors, site expenses, withdrawals, cash book.
 - **Client payments:** cash, bank transfer, cheque.
-- **Vendors:** each vendor has a **separate ledger for every site**. Entries are bills and
-  payments, with a running balance.
-  - A material bill lists each item with size/grade, quantity, unit and rate, e.g.
-    Steel 12mm · 2.5 Ton × Rs. 265,000. The bill amount is worked out from the items.
+- **Vendors:** simple payment entries only ("what we are paying"), kept separately per site.
+  No bills and no balance.
+  - A payment can list the material it is for: item, size/grade, quantity, unit and rate, e.g.
+    Steel 12mm · 2.5 Ton × Rs. 265,000. The amount is worked out from the items.
+    Leave the items empty for a plain payment such as an advance.
   - "Material received" shows the total of each item per site.
-- **Contractors:** same as vendors. Each contractor has a separate ledger per site, with work
-  bills and payments (advance / installment).
+- **Contractors:** each contractor has a separate ledger per site, with work bills and
+  payments (advance / installment) and a running balance.
 - **Site expenses:** small site costs (transport, fuel, daily labour, misc.), with receipt attachment.
 - **Partner withdrawals:** partner-wise and project-wise.
-- **Reports:** project-wise, cash book, vendor ledgers, contractor ledgers, client payments,
+- **Reports:** project-wise, cash book, vendor payments, contractor ledgers, client payments,
   site expenses, withdrawals. Export to Excel (CSV) or print / save as PDF.
 - **Settings:** company details, admin login email, partners, clear data / load sample data.
 
 ## Money rules
 
-- **Ledger balance** (per vendor or contractor, per site) = bills − payments.
+- **Contractor ledger balance** (per contractor, per site) = bills − payments. Vendors have no balance.
   Positive = we owe them. Negative = advance with them.
 - **Total expenses** = vendor payments + contractor payments + site expenses.
 - **Cash in hand** = client payments − total expenses − partner withdrawals.
@@ -73,10 +74,10 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (45 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (46 checks). Among them:
 - form validation
 - creating a project
-- vendor bills with items (quantity × rate), vendor and contractor site ledgers with running balance
+- vendor payments with items (quantity × rate), contractor site ledgers with running balance
 - client payment, expense with receipt and withdrawal
 - sorting, pagination and filters
 - delete confirmation

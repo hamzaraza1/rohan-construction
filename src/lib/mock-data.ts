@@ -170,14 +170,20 @@ export function createMockData(): DataState {
     clientPayments.push({ id: id("cp"), projectId: p.id, date: dayIn(ms[0].y, ms[0].m, 1, 5), amount: round(p.contractAmount * 0.2, 50_000), method: "BANK_TRANSFER", reference: ref("BANK_TRANSFER"), note: "Advance on signing" });
     // Advance to steel vendor before the first delivery.
     ledger.push({ id: id("l"), partyType: "VENDOR", partyId: "v1", projectId: p.id, date: dayIn(ms[0].y, ms[0].m, 3, 6), kind: "PAYMENT", amount: round(budget * 0.25, 50_000), description: "Advance for steel booking", method: "BANK_TRANSFER", reference: ref("BANK_TRANSFER") });
-    owed["VENDOR:v1"] = -round(budget * 0.25, 50_000);
 
     ms.forEach(({ y, m }, mi) => {
       const progress = mi / plannedMonths;
       let spent = 0;
       const bill = (type: PartyType, partyId: string, description: string, amount: number, items?: BillItem[]) => {
         const a = items ? items.reduce((t, it) => t + it.quantity * it.rate, 0) : round(amount);
-        ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 20), kind: "BILL", amount: a, description, items, billNo: items ? `${Math.floor(between(1000, 9999))}` : undefined });
+        if (type === "VENDOR") {
+          // Vendors: one simple payment entry with what was bought.
+          const mt = method();
+          ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 26), kind: "PAYMENT", amount: a, description, items, billNo: `${Math.floor(between(1000, 9999))}`, method: mt, reference: ref(mt) });
+          spent += a;
+          return;
+        }
+        ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 20), kind: "BILL", amount: a, description });
         owed[`${type}:${partyId}`] = (owed[`${type}:${partyId}`] ?? 0) + a;
       };
 

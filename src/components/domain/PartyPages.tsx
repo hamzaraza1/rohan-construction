@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { Banknote, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, partyTotals, sum } from "@/lib/calculations";
-import { formatMoney, PARTY_LABELS } from "@/lib/format";
+import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
+import { todayIso } from "@/lib/dates";
 import type { EntryKind, Party, PartyType } from "@/lib/types";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, StatCard } from "@/components/ui/Card";
@@ -39,6 +40,9 @@ export function PartyListPage({ type }: { type: PartyType }) {
     [data, parties, type, status],
   );
   const all = useMemo(() => accounts(data, { partyType: type }), [data, type]);
+  const isVendor = type === "VENDOR";
+  const month = todayIso().slice(0, 7);
+  const paidThisMonth = sum(data.ledger.filter((e) => e.partyType === type && e.kind === "PAYMENT" && e.date.startsWith(month)), (e) => e.amount);
   type R = (typeof rows)[number];
 
   const columns: Column<R>[] = [
@@ -55,20 +59,27 @@ export function PartyListPage({ type }: { type: PartyType }) {
     },
     { key: "work", header: L.workLabel, render: (r) => <span className="flex flex-wrap gap-1">{r.work}{!r.isActive && <Badge tone="red">Inactive</Badge>}</span> },
     { key: "sites", header: "Sites", align: "center", sortValue: (r) => r.t.sites, render: (r) => r.t.sites },
-    { key: "billed", header: "Total bills", align: "right", sortValue: (r) => r.t.billed, render: (r) => formatMoney(r.t.billed) },
-    { key: "paid", header: "Total paid", align: "right", sortValue: (r) => r.t.paid, render: (r) => formatMoney(r.t.paid) },
+    ...(isVendor
+      ? [
+          { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.t.paid, render: (r: R) => <span className="font-semibold">{formatMoney(r.t.paid)}</span> },
+          { key: "last", header: "Last payment", sortValue: (r: R) => r.t.lastDate ?? "", render: (r: R) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.t.lastDate)}</span> },
+        ]
+      : [
+    { key: "billed", header: "Total bills", align: "right" as const, sortValue: (r: R) => r.t.billed, render: (r: R) => formatMoney(r.t.billed) },
+    { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.t.paid, render: (r: R) => formatMoney(r.t.paid) },
     {
       key: "payable",
       header: "Payable",
-      align: "right",
-      sortValue: (r) => r.t.payable,
-      render: (r) => (
+      align: "right" as const,
+      sortValue: (r: R) => r.t.payable,
+      render: (r: R) => (
         <span>
           <BalanceText value={r.t.payable} />
           {r.t.advance > 0 && <span className="block text-xs text-blue-700">{formatMoney(r.t.advance)} advance</span>}
         </span>
       ),
     },
+        ]),
     {
       key: "actions",
       header: <span className="sr-only">Actions</span>,
@@ -90,7 +101,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         description={`Each ${L.one.toLowerCase()} has a separate ledger for every site`}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>
+            {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
             <Button variant="secondary" onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> Add payment</Button>
             <Button onClick={() => setForm({})}><Plus className="size-4" /> Add {L.one.toLowerCase()}</Button>
           </>
@@ -98,12 +109,22 @@ export function PartyListPage({ type }: { type: PartyType }) {
       />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label={`Active ${L.many.toLowerCase()}`} value={parties.filter((p) => p.isActive).length} hint={`${all.length} site ledgers`} tone="brand" />
-        <StatCard label="Total bills" value={formatMoney(sum(all, (a) => a.billed))} />
-        <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} />
-        <StatCard label="Payable" value={formatMoney(sum(all.filter((a) => a.balance > 0), (a) => a.balance))} hint={`${formatMoney(-sum(all.filter((a) => a.balance < 0), (a) => a.balance))} advance with them`} tone="warning" />
+        {isVendor ? (
+          <>
+            <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} hint="All vendors, all sites" />
+            <StatCard label="Paid this month" value={formatMoney(paidThisMonth)} />
+            <StatCard label="Payments" value={sum(all, (a) => a.entries)} hint="Entries so far" />
+          </>
+        ) : (
+          <>
+            <StatCard label="Total bills" value={formatMoney(sum(all, (a) => a.billed))} />
+            <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} />
+            <StatCard label="Payable" value={formatMoney(sum(all.filter((a) => a.balance > 0), (a) => a.balance))} hint={`${formatMoney(-sum(all.filter((a) => a.balance < 0), (a) => a.balance))} advance with them`} tone="warning" />
+          </>
+        )}
       </div>
 
-      <Tabs className="mt-6 mb-4" value={view} onChange={setView} tabs={[{ value: "list", label: L.many, count: parties.length }, { value: "ledgers", label: "All site ledgers", count: all.length }]} />
+      <Tabs className="mt-6 mb-4" value={view} onChange={setView} tabs={[{ value: "list", label: L.many, count: parties.length }, { value: "ledgers", label: isVendor ? "Payments by site" : "All site ledgers", count: all.length }]} />
 
       {view === "list" ? (
         <Card>
@@ -114,7 +135,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
             onRowClick={(r) => router.push(`${L.path}/${r.id}`)}
             searchText={(r) => `${r.name} ${r.phone} ${r.work}`}
             searchPlaceholder="Search name, phone, work…"
-            initialSort={{ key: "payable", dir: "desc" }}
+            initialSort={{ key: isVendor ? "paid" : "payable", dir: "desc" }}
             toolbar={
               <FilterSelect label="Status" value={status} onChange={setStatus}>
                 <option value="active">Active</option>
@@ -126,7 +147,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         </Card>
       ) : (
         <Card>
-          <CardHeader title="All site ledgers" description={`One row per ${L.one.toLowerCase()} per site. Click to open the ledger.`} />
+          <CardHeader title={isVendor ? "Payments by site" : "All site ledgers"} description={`One row per ${L.one.toLowerCase()} per site. Click to open.`} />
           <AccountsTable type={type} />
         </Card>
       )}
@@ -146,6 +167,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   const params = useSearchParams();
   const toast = useToast();
   const L = PARTY_LABELS[type];
+  const isVendor = type === "VENDOR";
   const party = data[keyOf(type)].find((p) => p.id === id);
   const [form, setForm] = useState(false);
   const [entry, setEntry] = useState<EntryKind | null>(null);
@@ -169,13 +191,13 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
           <>
             <Badge>{party.work}</Badge>
             {!party.isActive && <Badge tone="red">Inactive</Badge>}
-            <span className="flex items-center gap-1"><Phone className="size-4 text-slate-400" /> {party.phone}</span>
+            {party.phone && <span className="flex items-center gap-1"><Phone className="size-4 text-slate-400" /> {party.phone}</span>}
             {party.address && <span className="flex items-center gap-1"><MapPin className="size-4 text-slate-400" /> {party.address}</span>}
           </>
         }
         actions={
           <>
-            <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>
+            {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
             <Button onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> Add payment</Button>
             <Button variant="secondary" onClick={() => setForm(true)} aria-label={`Edit ${L.one.toLowerCase()}`}><Pencil className="size-4" /></Button>
             <Button variant="secondary" onClick={() => (t.entries > 0 ? toast("This name has ledger entries. Mark it inactive instead.", "info") : setConfirm(true))} aria-label={`Delete ${L.one.toLowerCase()}`}><Trash2 className="size-4" /></Button>
@@ -185,24 +207,36 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Sites" value={t.sites} hint="Separate ledger for each" tone="brand" />
-        <StatCard label="Total bills" value={formatMoney(t.billed)} hint="All sites" />
-        <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
-        <StatCard label="Payable" value={formatMoney(t.payable)} hint={t.advance > 0 ? `${formatMoney(t.advance)} advance on some sites` : "All sites"} tone="warning" />
+        {isVendor ? (
+          <>
+            <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
+            <StatCard label="Payments" value={t.entries} hint="Entries so far" />
+            <StatCard label="Last payment" value={formatDate(t.lastDate)} />
+          </>
+        ) : (
+          <>
+            <StatCard label="Total bills" value={formatMoney(t.billed)} hint="All sites" />
+            <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
+            <StatCard label="Payable" value={formatMoney(t.payable)} hint={t.advance > 0 ? `${formatMoney(t.advance)} advance on some sites` : "All sites"} tone="warning" />
+          </>
+        )}
       </div>
 
-      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">Choose a site ledger</h2>
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">{isVendor ? "Choose a site" : "Choose a site ledger"}</h2>
       <div className="no-print flex gap-3 overflow-x-auto pb-2">
-        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={t.balance} />
+        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} paidOnly={isVendor} />
         {sites.map((s) => (
-          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={s.balance} />
+          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} paidOnly={isVendor} />
         ))}
       </div>
 
       <Card className="mt-3">
         <CardHeader
-          title={project ? `Ledger: ${project.name}` : "All entries, every site"}
+          title={isVendor ? (project ? `Payments: ${project.name}` : "All payments, every site") : project ? `Ledger: ${project.name}` : "All entries, every site"}
           description={
-            selected ? (
+            isVendor ? (
+              `Total paid ${formatMoney(selected ? selected.paid : t.paid)}`
+            ) : selected ? (
               <>Bills {formatMoney(selected.billed)} · Paid {formatMoney(selected.paid)} · Balance <BalanceText value={selected.balance} /></>
             ) : (
               "Pick a site above to see its own ledger with a running balance"
@@ -214,7 +248,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
 
       {type === "VENDOR" && (
         <Card className="mt-6">
-          <CardHeader title={project ? `Material received at ${project.name}` : "Material received, all sites"} description="Total quantity of each item from this vendor's bills" />
+          <CardHeader title={project ? `Material received at ${project.name}` : "Material received, all sites"} description="Total quantity of each item paid for to this vendor" />
           <MaterialSummary key={site} partyId={id} projectId={site || undefined} />
         </Card>
       )}
@@ -236,7 +270,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   );
 }
 
-function SiteChip({ active, onClick, title, sub, value }: { active: boolean; onClick: () => void; title: string; sub: string; value: number }) {
+function SiteChip({ active, onClick, title, sub, value, paidOnly }: { active: boolean; onClick: () => void; title: string; sub: string; value: number; paidOnly?: boolean }) {
   return (
     <button
       type="button"
@@ -246,7 +280,7 @@ function SiteChip({ active, onClick, title, sub, value }: { active: boolean; onC
     >
       <span className="block truncate text-sm font-medium text-slate-900">{title}</span>
       <span className="block text-xs text-slate-500">{sub}</span>
-      <span className="tabular mt-1 block text-sm"><BalanceText value={value} /></span>
+      <span className="tabular mt-1 block text-sm">{paidOnly ? <span className="font-semibold text-slate-900">{formatMoney(value)} <span className="font-normal text-slate-500">paid</span></span> : <BalanceText value={value} />}</span>
     </button>
   );
 }

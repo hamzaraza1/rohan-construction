@@ -14,7 +14,7 @@ export function GettingStarted({ onNewProject }: { onNewProject: () => void }) {
     { title: "Create your first project", text: "Project name, client, site location and contract amount.", done: data.projects.length > 0, onClick: onNewProject },
     { title: "Add vendors and contractors", text: "Who supplies material (vendors) and who does the work (contractors).", done: data.vendors.length > 0 && data.contractors.length > 0, href: data.vendors.length ? "/contractors" : "/vendors" },
     { title: "Record a client payment", text: "Money received from the client for the project.", done: data.clientPayments.length > 0, href: "/payments" },
-    { title: "Add a bill and a payment in a site ledger", text: "Open a vendor or contractor, choose the site, then Add bill / Add payment. The balance updates itself.", done: data.ledger.some((e) => e.kind === "BILL") && data.ledger.some((e) => e.kind === "PAYMENT"), href: "/vendors" },
+    { title: "Add a vendor payment and a contractor bill", text: "Vendor: Add payment with the material details (steel, cement…). Contractor: Add bill / Add payment on a site, and the balance updates itself.", done: data.ledger.some((e) => e.partyType === "VENDOR") && data.ledger.some((e) => e.partyType === "CONTRACTOR"), href: "/vendors" },
     { title: "Add a site expense", text: "Small costs like transport, fuel, daily labour or tea.", done: data.expenses.length > 0, href: "/expenses" },
     { title: "See the project hisaab", text: "Open the project to see received, spent, cash in hand and what is still payable.", done: false, optional: true, href: data.projects[0] ? `/projects/${data.projects[0].id}` : "/projects" },
   ];

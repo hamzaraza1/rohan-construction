@@ -288,27 +288,35 @@ function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRo
       })}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" size="sm" onClick={() => onChange([...rows, blankItem()])}><Plus className="size-4" /> Add another item</Button>
-        <p className="text-sm text-slate-600">Bill total: <b className="tabular text-base text-slate-900">{formatMoney(total)}</b></p>
+        <p className="text-sm text-slate-600">Items total: <b className="tabular text-base text-slate-900">{formatMoney(total)}</b></p>
       </div>
     </div>
   );
 }
 
-/** A bill or a payment in a vendor's / contractor's ledger for one site. */
+const isBlank = (r: ItemRow) => !r.name.trim() && !r.size.trim() && !String(r.quantity).trim() && !String(r.rate).trim();
+
+/**
+ * Vendor: one simple payment entry, with optional material details (no bills, no balance).
+ * Contractor: a bill or a payment in that contractor's ledger for one site.
+ */
 export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose }: { type: PartyType; entry?: LedgerEntry; partyId?: string; projectId?: string; kind?: EntryKind; onClose: () => void }) {
   const { data, add, update } = useStore();
   const toast = useToast();
   const L = PARTY_LABELS[type];
-  const parties = type === "VENDOR" ? data.vendors : data.contractors;
+  const isVendor = type === "VENDOR";
+  const parties = isVendor ? data.vendors : data.contractors;
   const [items, setItems] = useState<ItemRow[]>(() =>
     entry?.items?.length ? entry.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate) })) : [blankItem()],
   );
   const [tried, setTried] = useState(false);
+  const filled = items.filter((r) => !isBlank(r));
+  const hasItems = isVendor && filled.length > 0;
   const { values, set, bind, errors, handleSubmit } = useForm<EntryF>(
     {
       partyId: entry?.partyId ?? partyId ?? "",
       projectId: entry?.projectId ?? projectId ?? "",
-      kind: entry?.kind ?? kind ?? "BILL",
+      kind: isVendor ? "PAYMENT" : (entry?.kind ?? kind ?? "BILL"),
       date: entry?.date ?? today(),
       amount: amountText(entry?.amount),
       description: entry?.description ?? "",
@@ -316,64 +324,70 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
       method: entry?.method ?? "CASH",
       reference: entry?.reference ?? "",
     },
-    (v) => {
-      const itemised = type === "VENDOR" && v.kind === "BILL";
-      return clean({
+    (v) =>
+      clean({
         partyId: required(v.partyId, L.one),
         projectId: required(v.projectId, "Project"),
         date: checkDate(v.date),
-        amount: itemised ? undefined : checkAmount(v.amount),
-        description: v.kind === "BILL" && !itemised ? required(v.description, "Description") : undefined,
-      }) as Errors<EntryF>;
-    },
+        amount: hasItems ? undefined : checkAmount(v.amount),
+        description: !isVendor && v.kind === "BILL" ? required(v.description, "Description") : undefined,
+      }) as Errors<EntryF>,
   );
-  const itemised = type === "VENDOR" && values.kind === "BILL";
   const suggestions = useMemo(() => [...new Set(data.ledger.flatMap((e) => e.items?.map((i) => i.name) ?? []))].sort(), [data.ledger]);
+  const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
 
-  const current = values.partyId && values.projectId ? balanceOf(data.ledger.filter((e) => e.partyType === type && e.partyId === values.partyId && e.projectId === values.projectId && e.id !== entry?.id)) : undefined;
+  const current = !isVendor && values.partyId && values.projectId ? balanceOf(data.ledger.filter((e) => e.partyType === type && e.partyId === values.partyId && e.projectId === values.projectId && e.id !== entry?.id)) : undefined;
 
   const submit = (ev: FormEvent) => {
     setTried(true);
-    const itemsOk = !itemised || items.every((r) => Object.keys(checkItem(r)).length === 0);
+    const itemsOk = !hasItems || filled.every((r) => Object.keys(checkItem(r)).length === 0);
     handleSubmit((v) => {
       if (!itemsOk) {
         document.getElementById("item-name-0")?.scrollIntoView({ block: "center" });
         return;
       }
-      const billItems = itemised ? items.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate) })) : undefined;
+      const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate) })) : undefined;
       const row = {
         partyType: type,
         partyId: v.partyId,
         projectId: v.projectId,
         kind: v.kind,
         date: v.date,
-        amount: billItems ? Math.round(billItems.reduce((t, i) => t + i.quantity * i.rate, 0) * 100) / 100 : parseAmount(v.amount),
-        description: v.description.trim() || (v.kind === "PAYMENT" ? "Payment" : ""),
-        items: billItems,
-        billNo: v.kind === "BILL" ? v.billNo.trim() || undefined : undefined,
+        amount: lineItems ? Math.round(lineItems.reduce((t, i) => t + i.quantity * i.rate, 0) * 100) / 100 : parseAmount(v.amount),
+        description: v.description.trim() || (v.kind === "PAYMENT" && !lineItems ? "Payment" : ""),
+        items: lineItems,
+        billNo: isVendor ? v.billNo.trim() || undefined : undefined,
         method: v.kind === "PAYMENT" ? v.method : undefined,
         reference: v.kind === "PAYMENT" ? v.reference.trim() || undefined : undefined,
       };
       if (entry) update("ledger", entry.id, row);
       else add("ledger", row);
-      toast(`${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
+      toast(isVendor ? `Vendor payment ${entry ? "updated" : "added"}` : `${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
       onClose();
     })(ev);
   };
 
   return (
-    <FormModal title={`${entry ? "Edit" : "Add"} ${L.one.toLowerCase()} ledger entry`} description="Each site has its own ledger" onClose={onClose} onSubmit={submit} size={itemised ? "lg" : "md"}>
-      <FormField label="Entry type">
-        <Segmented
-          name="kind"
-          value={values.kind}
-          onChange={(k) => set("kind", k)}
-          options={[
-            { value: "BILL" as const, label: `${L.billLabel} (we owe)` },
-            { value: "PAYMENT" as const, label: "Payment (we paid)" },
-          ]}
-        />
-      </FormField>
+    <FormModal
+      title={isVendor ? `${entry ? "Edit" : "Add"} vendor payment` : `${entry ? "Edit" : "Add"} contractor ledger entry`}
+      description={isVendor ? "What you are paying, and for which material" : "Each site has its own ledger"}
+      onClose={onClose}
+      onSubmit={submit}
+      size={isVendor ? "lg" : "md"}
+    >
+      {!isVendor && (
+        <FormField label="Entry type">
+          <Segmented
+            name="kind"
+            value={values.kind}
+            onChange={(k) => set("kind", k)}
+            options={[
+              { value: "BILL" as const, label: `${L.billLabel} (we owe)` },
+              { value: "PAYMENT" as const, label: "Payment (we paid)" },
+            ]}
+          />
+        </FormField>
+      )}
       <Grid>
         <FormField label={L.one} htmlFor="partyId" error={errors.partyId} required>
           <Select {...bind("partyId")}>
@@ -391,7 +405,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
           <b>{current.balance > 0 ? `${formatMoney(current.balance)} payable` : current.balance < 0 ? `${formatMoney(-current.balance)} advance with them` : "settled (Rs. 0)"}</b>
         </InfoBox>
       )}
-      {itemised ? (
+      {isVendor ? (
         <>
           <Grid>
             <FormField label="Date" htmlFor="date" error={errors.date} required>
@@ -401,11 +415,21 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
               <Input {...bind("billNo")} placeholder="Optional" />
             </FormField>
           </Grid>
-          <FormField label="Material received">
-            <ItemsEditor rows={items} onChange={setItems} showErrors={tried} suggestions={suggestions} />
+          <FormField label="Material (what you are paying for)" hint="Fill the items and the amount is worked out for you. Leave the items empty for a plain payment, like an advance.">
+            <ItemsEditor rows={items} onChange={setItems} showErrors={tried && hasItems} suggestions={suggestions} />
           </FormField>
+          {hasItems ? (
+            <div className="flex items-center justify-between rounded-lg bg-brand-50 px-4 py-3">
+              <span className="text-sm font-medium text-slate-700">Amount paid</span>
+              <span className="tabular text-lg font-semibold text-slate-900">{formatMoney(itemsTotal)}</span>
+            </div>
+          ) : (
+            <FormField label="Amount paid (Rs.)" htmlFor="amount" error={errors.amount} required>
+              <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
+            </FormField>
+          )}
           <FormField label="Note" htmlFor="description">
-            <Input {...bind("description")} placeholder="Optional, e.g. delivered at site, vehicle no." />
+            <Input {...bind("description")} placeholder="Optional, e.g. advance, delivered at site" />
           </FormField>
         </>
       ) : (

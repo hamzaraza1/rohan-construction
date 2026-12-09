@@ -26,7 +26,7 @@ export default function DashboardPage() {
 
   const topPayables = useMemo(
     () =>
-      accounts(data)
+      accounts(data, { partyType: "CONTRACTOR" })
         .filter((a) => a.balance > 0)
         .sort((a, b) => b.balance - a.balance)
         .slice(0, 6),
@@ -66,7 +66,7 @@ export default function DashboardPage() {
         <StatCard label="Client payments" value={formatMoneyShort(f.received)} hint={`${formatMoneyShort(f.clientDue)} still to receive`} icon={<ArrowDownLeft className="size-5" />} tone="positive" />
         <StatCard label="Total expenses" value={formatMoneyShort(f.totalExpenses)} hint="Vendors + contractors + site" icon={<Receipt className="size-5" />} />
         <StatCard label="Cash in hand" value={formatMoneyShort(f.cash)} hint={`After ${formatMoneyShort(f.withdrawals)} partner withdrawals`} icon={<Wallet className="size-5" />} tone={f.cash < 0 ? "negative" : "brand"} />
-        <StatCard label="Owed to vendors" value={formatMoneyShort(f.vendorPayable)} hint={f.vendorAdvance ? `${formatMoneyShort(f.vendorAdvance)} advance with vendors` : "No advances"} icon={<Truck className="size-5" />} tone="warning" />
+        <StatCard label="Paid to vendors" value={formatMoneyShort(f.vendorPaid)} hint="Material payments, all sites" icon={<Truck className="size-5" />} />
         <StatCard label="Owed to contractors" value={formatMoneyShort(f.contractorPayable)} hint={f.contractorAdvance ? `${formatMoneyShort(f.contractorAdvance)} advance with contractors` : "No advances"} icon={<HardHat className="size-5" />} tone="warning" />
       </div>
 
@@ -111,7 +111,7 @@ export default function DashboardPage() {
           <CashBookTable limit={8} />
         </Card>
         <Card>
-          <CardHeader title="Biggest payables" description="Site ledgers with the most unpaid" />
+          <CardHeader title="Biggest payables" description="Contractor site ledgers with the most unpaid" />
           {topPayables.length === 0 ? (
             <p className="p-5 text-sm text-slate-500">Nothing owed.</p>
           ) : (
