@@ -1,0 +1,191 @@
+// Stage 1 frontend interaction checks. Run against a running app:
+//   E2E_BASE=http://localhost:3000 node e2e-interactions.cjs
+const { chromium } = require("playwright");
+const BASE = process.env.E2E_BASE || "http://localhost:3000";
+let pass = 0, fail = 0;
+const visible = (loc) => loc.first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${extra ? "  — " + extra : ""}`); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const dialog = () => page.getByRole("dialog");
+  const save = async (label) => {
+    await dialog().getByRole("button", { name: label }).click();
+  };
+  const closed = () => dialog().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+
+  // 1. Login
+  await page.goto(BASE + "/login");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  check("login shows validation errors", (await visible(page.getByText("Email is required"))) && (await visible(page.getByText("Password is required"))));
+  await page.fill("#password", "secret12");
+  await page.getByRole("button", { name: "Show password" }).click();
+  check("show/hide password toggles", (await page.getAttribute("#password", "type")) === "text");
+  await page.fill("#email", "nobody@x.pk");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  check("unknown email rejected", await visible(page.getByText("No account with this email")));
+  await page.getByRole("button", { name: /Fill demo login/ }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(BASE + "/");
+  check("signs in to dashboard", await visible(page.getByRole("heading", { name: "Company overview" })));
+
+  // 2. Create project (single With Material type, no type selector)
+  await page.goto(BASE + "/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  await save("Create project");
+  check("project form: validation", await visible(dialog().getByText("Project name is required")));
+  check("no project-type selector", (await dialog().getByLabel(/project type|contract type/i).count()) === 0 && (await visible(dialog().getByText("With Material"))));
+  await page.fill("#name", "Test Garden Town House");
+  await page.fill("#clientName", "Nadia Hussain");
+  await page.fill("#clientPhone", "0300-5556667");
+  await page.fill("#location", "House 9, Garden Town, Lahore");
+  await page.fill("#contractAmount", "15000000");
+  await save("Create project");
+  await page.waitForURL(/\/projects\/n/);
+  check("project created and opened", await visible(page.getByRole("heading", { name: "Test Garden Town House" })));
+  const projectUrl = page.url();
+
+  // 3. Client payment on the new project
+  await page.getByRole("button", { name: "Client payment" }).click();
+  await save("Save");
+  check("payment form: amount required", await visible(dialog().getByText("Amount is required")));
+  await page.fill("#amount", "2000000");
+  await page.fill("#note", "Booking advance");
+  await save("Save");
+  await closed();
+  check("project shows received amount", await visible(page.getByText("Rs. 2,000,000").first()));
+
+  // 4. Vendor ledger for this site: bill then payment
+  await page.getByRole("button", { name: "Vendor entry" }).click();
+  await page.selectOption("#partyId", { label: "Al-Madina Cement Store · Cement" });
+  await page.fill("#amount", "300000");
+  await page.fill("#description", "Cement 200 bags");
+  await save("Save");
+  check("vendor entry: closes after save", await closed());
+  await page.getByRole("tab", { name: /Vendors/ }).click();
+  check("vendor appears on project's vendor tab", await visible(page.getByText("Al-Madina Cement Store")));
+  await page.getByText("Al-Madina Cement Store").first().click();
+  await page.waitForURL(/\/vendors\/v2\?site=n/);
+  check("opens vendor ledger for this site", await visible(page.getByText("Ledger: Test Garden Town House")));
+  check("site ledger balance = bill", await visible(page.locator("text=Balance").locator("..").getByText("Rs. 300,000")));
+  await page.getByRole("button", { name: "Add payment" }).click();
+  check("payment form preselects site and shows balance", await visible(dialog().getByText(/Rs\. 300,000 payable/)));
+  await page.fill("#amount", "120000");
+  await save("Save");
+  await closed();
+  check("running balance after payment", await visible(page.getByRole("cell", { name: "Rs. 180,000" })));
+  check("other sites' ledgers unaffected (separate chips)", (await page.getByRole("button", { pressed: false }).filter({ hasText: "RC-" }).count()) > 2);
+
+  // 5. Contractor: add with validation, separate ledger, delete
+  await page.goto(BASE + "/contractors");
+  await page.getByRole("button", { name: "Add contractor" }).click();
+  await save("Save");
+  check("contractor form: required errors", (await visible(dialog().getByText("Name is required"))) && (await visible(dialog().getByText("Phone number is required"))));
+  await page.fill("#name", "Test Waterproofing Co");
+  await page.fill("#phone", "12345");
+  await page.fill("#work", "Waterproofing");
+  await save("Save");
+  check("contractor form: bad phone rejected", await visible(dialog().getByText(/Pakistani number/)));
+  await page.fill("#phone", "0300-1112223");
+  await save("Save");
+  await page.waitForURL(/\/contractors\/n/);
+  check("new contractor page opens", await visible(page.getByRole("heading", { name: "Test Waterproofing Co" })));
+  await page.getByRole("button", { name: "Add bill" }).click();
+  await page.selectOption("#projectId", { label: "RC-2501 · DHA Phase 6 House" });
+  await page.fill("#amount", "90000");
+  await page.fill("#description", "Roof waterproofing");
+  await save("Save");
+  await closed();
+  check("contractor site chip shows balance", await visible(page.getByRole("button", { name: /DHA Phase 6 House.*Rs\. 90,000/ })));
+  await page.getByRole("button", { name: "Delete contractor" }).click();
+  check("delete blocked when ledger has entries", await visible(page.getByText(/has ledger entries/)));
+
+  // 6. Expense with receipt, filters, sorting, pagination
+  await page.goto(BASE + "/expenses");
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await page.selectOption("#projectId", { label: "RC-2501 · DHA Phase 6 House" });
+  await page.selectOption("#category", "Fuel");
+  await page.fill("#description", "Test generator diesel");
+  await page.fill("#amount", "12345");
+  await dialog().locator('input[type=file]').setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71]) });
+  check("receipt attached", await visible(dialog().getByText("receipt.png")));
+  await save("Save");
+  await closed();
+  await page.getByPlaceholder("Search description, paid to…").fill("Test generator");
+  check("new expense listed with receipt", (await visible(page.getByRole("cell", { name: /Test generator diesel/ }))) && (await visible(page.getByText("receipt.png"))));
+  await page.getByPlaceholder("Search description, paid to…").fill("");
+  const firstAmount = () => page.locator("tbody tr").first().locator("td").nth(5).innerText();
+  await page.getByRole("button", { name: "Amount" }).click();
+  const a1 = await firstAmount();
+  await page.getByRole("button", { name: "Amount" }).click();
+  const a2 = await firstAmount();
+  check("sorting by amount changes order", a1 !== a2, `${a1} / ${a2}`);
+  await page.getByRole("button", { name: "Next page" }).click();
+  check("pagination moves to page 2", await visible(page.getByText(/Page 2 of/)));
+  await page.getByLabel("Category").selectOption("Miscellaneous");
+  const cats = await page.locator("tbody tr td:nth-child(3)").allInnerTexts();
+  check("category filter", cats.length > 0 && cats.every((c) => c.includes("Miscellaneous")));
+  await page.getByLabel("Category").selectOption("");
+  await page.getByLabel("Date range").selectOption("this_month");
+  const dates = await page.locator("tbody tr td:first-child").allInnerTexts();
+  check("date filter: this month only", dates.length > 0 && dates.every((d) => d.includes("Dec 2026")));
+
+  // 7. Delete with confirmation
+  await page.getByLabel("Date range").selectOption("all");
+  await page.getByPlaceholder("Search description, paid to…").fill("Test generator");
+  await page.getByRole("button", { name: "Delete" }).first().click();
+  check("delete asks for confirmation", await visible(dialog().getByText("Delete this expense?")));
+  await dialog().getByRole("button", { name: "Delete" }).click();
+  check("expense deleted", await visible(page.getByText("No expenses")));
+
+  // 8. Withdrawal
+  await page.goto(BASE + "/withdrawals");
+  await page.getByRole("button", { name: "Record withdrawal" }).click();
+  await page.selectOption("#partnerId", { label: "Usman Tariq" });
+  await page.selectOption("#projectId", { label: "RC-2503 · Johar Town Plaza" });
+  await page.fill("#amount", "77000");
+  await save("Save");
+  await closed();
+  check("withdrawal listed", await visible(page.getByRole("cell", { name: "Rs. 77,000" })));
+
+  // 9. Reports: Excel export
+  await page.goto(BASE + "/reports?tab=vendors");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Excel" }).click()]);
+  const csv = require("fs").readFileSync(await dl.path(), "utf8");
+  check("vendor ledger report exports CSV", csv.includes("Vendor,Site,Bills,Paid,Balance") && csv.includes("Test Garden Town House"));
+
+  // 10. Persistence and search
+  await page.goto(projectUrl);
+  check("data kept after reload", await visible(page.getByRole("heading", { name: "Test Garden Town House" })));
+  await page.getByLabel("Search everything").fill("waterproof");
+  check("global search finds contractor", await visible(page.getByRole("link", { name: /Test Waterproofing Co/ })));
+
+  // 11. Mobile
+  const m = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mp = await m.newPage();
+  await mp.goto(BASE + "/vendors");
+  await mp.getByRole("button", { name: "Open menu" }).click();
+  await mp.getByRole("link", { name: "Contractors" }).click();
+  await mp.waitForURL(/\/contractors$/);
+  check("mobile drawer navigation", await visible(mp.getByRole("heading", { name: "Contractors" })));
+  await mp.getByRole("button", { name: "Add payment" }).click();
+  check("mobile modal opens", await visible(mp.getByRole("dialog")));
+  await m.close();
+
+  // 12. Reset demo data
+  await page.goto(BASE + "/settings");
+  await page.getByRole("button", { name: "Reset demo data" }).click();
+  await dialog().getByRole("button", { name: "Reset" }).click();
+  await page.waitForTimeout(1200);
+  await page.goto(BASE + "/projects");
+  check("reset removes added project", (await page.getByText("Test Garden Town House").count()) === 0);
+
+  check("no page errors", errors.length === 0, errors.join(" | "));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  await browser.close();
+  process.exit(fail ? 1 : 0);
+})();

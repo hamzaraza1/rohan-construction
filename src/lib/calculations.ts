@@ -1,0 +1,202 @@
+// Every money formula in the app lives here, so the rules are easy to check.
+//
+//   Ledger balance (per vendor/contractor, per site) = bills − payments
+//     positive = we still owe them, negative = advance sitting with them
+//   Total expenses = vendor payments + contractor payments + site expenses
+//   Available cash = client payments − total expenses − partner withdrawals
+//   Partner withdrawals reduce cash but are NOT an expense.
+
+import type { DataState, LedgerEntry, PartyType } from "./types";
+
+export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
+
+export interface Balance {
+  billed: number;
+  paid: number;
+  /** billed − paid. Positive: payable. Negative: advance with them. */
+  balance: number;
+  entries: number;
+  lastDate?: string;
+}
+
+export function balanceOf(entries: LedgerEntry[]): Balance {
+  const billed = sum(entries.filter((e) => e.kind === "BILL"), (e) => e.amount);
+  const paid = sum(entries.filter((e) => e.kind === "PAYMENT"), (e) => e.amount);
+  return { billed, paid, balance: billed - paid, entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
+}
+
+/** One ledger per party per site. */
+export interface Account extends Balance {
+  partyType: PartyType;
+  partyId: string;
+  projectId: string;
+}
+
+export function accounts(data: DataState, filter: { partyType?: PartyType; partyId?: string; projectId?: string } = {}): Account[] {
+  const groups = new Map<string, LedgerEntry[]>();
+  for (const e of data.ledger) {
+    if (filter.partyType && e.partyType !== filter.partyType) continue;
+    if (filter.partyId && e.partyId !== filter.partyId) continue;
+    if (filter.projectId && e.projectId !== filter.projectId) continue;
+    const k = `${e.partyType}|${e.partyId}|${e.projectId}`;
+    const g = groups.get(k);
+    if (g) g.push(e);
+    else groups.set(k, [e]);
+  }
+  return [...groups.entries()].map(([k, es]) => {
+    const [partyType, partyId, projectId] = k.split("|") as [PartyType, string, string];
+    return { partyType, partyId, projectId, ...balanceOf(es) };
+  });
+}
+
+/** Payable = sum of positive balances; advance = sum of negative balances (as a positive number). */
+export function dues(accs: Account[]) {
+  return {
+    payable: sum(accs.filter((a) => a.balance > 0), (a) => a.balance),
+    advance: -sum(accs.filter((a) => a.balance < 0), (a) => a.balance),
+  };
+}
+
+/** Totals for one party across all sites. */
+export function partyTotals(data: DataState, partyType: PartyType, partyId: string) {
+  const accs = accounts(data, { partyType, partyId });
+  return { ...balanceOf(data.ledger.filter((e) => e.partyType === partyType && e.partyId === partyId)), sites: accs.length, ...dues(accs) };
+}
+
+export interface Financials {
+  contractAmount: number;
+  received: number;
+  /** Contract amount not yet received from the client. */
+  clientDue: number;
+  vendorPaid: number;
+  contractorPaid: number;
+  siteExpenses: number;
+  totalExpenses: number;
+  withdrawals: number;
+  cash: number;
+  vendorBilled: number;
+  contractorBilled: number;
+  vendorPayable: number;
+  vendorAdvance: number;
+  contractorPayable: number;
+  contractorAdvance: number;
+}
+
+/** Company-wide figures, or one project's when projectId is given. */
+export function financials(data: DataState, projectId?: string): Financials {
+  const on = <T extends { projectId: string }>(rows: T[]) => (projectId ? rows.filter((r) => r.projectId === projectId) : rows);
+  const ledger = on(data.ledger);
+  const paid = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && e.kind === "PAYMENT"), (e) => e.amount);
+  const billed = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && e.kind === "BILL"), (e) => e.amount);
+  const contractAmount = sum(projectId ? data.projects.filter((p) => p.id === projectId) : data.projects, (p) => p.contractAmount);
+  const received = sum(on(data.clientPayments), (c) => c.amount);
+  const vendorPaid = paid("VENDOR");
+  const contractorPaid = paid("CONTRACTOR");
+  const siteExpenses = sum(on(data.expenses), (e) => e.amount);
+  const withdrawals = sum(on(data.withdrawals), (w) => w.amount);
+  const totalExpenses = vendorPaid + contractorPaid + siteExpenses;
+  const v = dues(accounts(data, { partyType: "VENDOR", projectId }));
+  const c = dues(accounts(data, { partyType: "CONTRACTOR", projectId }));
+  return {
+    contractAmount,
+    received,
+    clientDue: Math.max(0, contractAmount - received),
+    vendorPaid,
+    contractorPaid,
+    siteExpenses,
+    totalExpenses,
+    withdrawals,
+    cash: received - totalExpenses - withdrawals,
+    vendorBilled: billed("VENDOR"),
+    contractorBilled: billed("CONTRACTOR"),
+    vendorPayable: v.payable,
+    vendorAdvance: v.advance,
+    contractorPayable: c.payable,
+    contractorAdvance: c.advance,
+  };
+}
+
+export type CashKind = "CLIENT" | "VENDOR" | "CONTRACTOR" | "EXPENSE" | "WITHDRAWAL";
+
+export const CASH_KIND_LABELS: Record<CashKind, string> = {
+  CLIENT: "Client payment",
+  VENDOR: "Vendor payment",
+  CONTRACTOR: "Contractor payment",
+  EXPENSE: "Site expense",
+  WITHDRAWAL: "Partner withdrawal",
+};
+
+export interface CashRow {
+  id: string;
+  date: string;
+  kind: CashKind;
+  projectId: string;
+  /** Who paid / who was paid. */
+  party: string;
+  partyHref?: string;
+  description: string;
+  inflow: number;
+  outflow: number;
+}
+
+/** Every cash movement (money in and money out), newest first. Bills are not cash, so they are left out. */
+export function cashBook(data: DataState, projectId?: string): CashRow[] {
+  const on = <T extends { projectId: string }>(rows: T[]) => (projectId ? rows.filter((r) => r.projectId === projectId) : rows);
+  const vendor = new Map(data.vendors.map((v) => [v.id, v.name]));
+  const contractor = new Map(data.contractors.map((c) => [c.id, c.name]));
+  const partner = new Map(data.partners.map((p) => [p.id, p.name]));
+  const project = new Map(data.projects.map((p) => [p.id, p]));
+  const rows: CashRow[] = [
+    ...on(data.clientPayments).map((c) => ({ id: c.id, date: c.date, kind: "CLIENT" as const, projectId: c.projectId, party: project.get(c.projectId)?.clientName ?? "Client", description: c.note || "Payment received", inflow: c.amount, outflow: 0 })),
+    ...on(data.ledger)
+      .filter((e) => e.kind === "PAYMENT")
+      .map((e) => ({
+        id: e.id,
+        date: e.date,
+        kind: e.partyType,
+        projectId: e.projectId,
+        party: (e.partyType === "VENDOR" ? vendor : contractor).get(e.partyId) ?? "",
+        partyHref: `${e.partyType === "VENDOR" ? "/vendors" : "/contractors"}/${e.partyId}?site=${e.projectId}`,
+        description: e.description,
+        inflow: 0,
+        outflow: e.amount,
+      })),
+    ...on(data.expenses).map((e) => ({ id: e.id, date: e.date, kind: "EXPENSE" as const, projectId: e.projectId, party: e.paidTo || e.category, description: e.description, inflow: 0, outflow: e.amount })),
+    ...on(data.withdrawals).map((w) => ({ id: w.id, date: w.date, kind: "WITHDRAWAL" as const, projectId: w.projectId, party: partner.get(w.partnerId) ?? "", description: w.note || "Withdrawal", inflow: 0, outflow: w.amount })),
+  ];
+  return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** Money in vs money out per month (withdrawals left out), oldest first. */
+export function monthlyCashFlow(data: DataState, lastMonth: string, count = 12) {
+  const keys: string[] = [];
+  let y = Number(lastMonth.slice(0, 4));
+  let m = Number(lastMonth.slice(5, 7));
+  for (let i = 0; i < count; i++) {
+    keys.unshift(`${y}-${String(m).padStart(2, "0")}`);
+    m--;
+    if (m === 0) {
+      m = 12;
+      y--;
+    }
+  }
+  const map = new Map(keys.map((k) => [k, { month: k, inflow: 0, outflow: 0 }]));
+  for (const r of cashBook(data)) {
+    if (r.kind === "WITHDRAWAL") continue;
+    const b = map.get(r.date.slice(0, 7));
+    if (!b) continue;
+    b.inflow += r.inflow;
+    b.outflow += r.outflow;
+  }
+  return [...map.values()];
+}
+
+/** Entries of one ledger, oldest first, with the running balance after each line. */
+export function withRunningBalance(entries: LedgerEntry[]) {
+  const sorted = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === b.kind ? 0 : a.kind === "BILL" ? -1 : 1));
+  let bal = 0;
+  return sorted.map((e) => {
+    bal += e.kind === "BILL" ? e.amount : -e.amount;
+    return { ...e, running: bal };
+  });
+}

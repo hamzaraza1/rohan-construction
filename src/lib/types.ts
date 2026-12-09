@@ -1,0 +1,114 @@
+// Stage 1 data model (frontend only). Stage 2 turns these into database tables.
+
+export type ProjectStatus = "PLANNING" | "ACTIVE" | "ON_HOLD" | "COMPLETED";
+export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE";
+/** Vendor = material supplier. Contractor = labour / work contractor. */
+export type PartyType = "VENDOR" | "CONTRACTOR";
+/** BILL = what we owe (material received / work done). PAYMENT = what we paid. */
+export type EntryKind = "BILL" | "PAYMENT";
+
+export interface AttachmentInfo {
+  name: string;
+  size: number;
+}
+
+/** Every project is a "With Material" contract (the only type for now). */
+export interface Project {
+  id: string;
+  code: string;
+  name: string;
+  clientName: string;
+  clientPhone: string;
+  location: string;
+  contractAmount: number;
+  startDate: string;
+  endDate?: string;
+  status: ProjectStatus;
+  notes?: string;
+}
+
+export interface ClientPayment {
+  id: string;
+  projectId: string;
+  date: string;
+  amount: number;
+  method: PaymentMethod;
+  reference?: string;
+  note?: string;
+}
+
+export interface Party {
+  id: string;
+  name: string;
+  phone: string;
+  /** Vendor: what they supply. Contractor: type of work. */
+  work: string;
+  address?: string;
+  isActive: boolean;
+}
+
+/** One line in a vendor's or contractor's ledger for one site. */
+export interface LedgerEntry {
+  id: string;
+  partyType: PartyType;
+  partyId: string;
+  projectId: string;
+  date: string;
+  kind: EntryKind;
+  amount: number;
+  description: string;
+  /** Payments only. */
+  method?: PaymentMethod;
+  reference?: string;
+}
+
+export interface Expense {
+  id: string;
+  projectId: string;
+  date: string;
+  category: string;
+  description: string;
+  amount: number;
+  method: PaymentMethod;
+  paidTo?: string;
+  receipt?: AttachmentInfo;
+}
+
+export interface Partner {
+  id: string;
+  name: string;
+  phone?: string;
+  sharePercent: number;
+}
+
+export interface Withdrawal {
+  id: string;
+  partnerId: string;
+  projectId: string;
+  date: string;
+  amount: number;
+  method: PaymentMethod;
+  note?: string;
+}
+
+export interface AppSettings {
+  companyName: string;
+  phone: string;
+  address: string;
+  adminName: string;
+  adminEmail: string;
+}
+
+export interface DataState {
+  projects: Project[];
+  clientPayments: ClientPayment[];
+  vendors: Party[];
+  contractors: Party[];
+  ledger: LedgerEntry[];
+  expenses: Expense[];
+  partners: Partner[];
+  withdrawals: Withdrawal[];
+  settings: AppSettings;
+}
+
+export type CollectionKey = Exclude<keyof DataState, "settings">;
