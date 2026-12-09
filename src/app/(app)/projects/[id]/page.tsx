@@ -16,7 +16,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { AccountsTable, BalanceText, CashBookTable, ClientPaymentsTable, ExpensesTable, WithdrawalsTable } from "@/components/domain/tables";
+import { AccountsTable, BalanceText, CashBookTable, MaterialSummary, ClientPaymentsTable, ExpensesTable, WithdrawalsTable } from "@/components/domain/tables";
 import { ClientPaymentForm, ExpenseForm, LedgerEntryForm, ProjectForm, WithdrawalForm } from "@/components/forms/forms";
 
 const TABS = ["overview", "payments", "vendors", "contractors", "expenses", "withdrawals", "cashbook"] as const;
@@ -162,6 +162,12 @@ function ProjectPage() {
         <Card>
           <CardHeader title="Vendor ledgers for this site" description="Click a row to open that vendor's ledger for this site" />
           <AccountsTable type="VENDOR" projectId={id} />
+        </Card>
+      )}
+      {tab === "vendors" && (
+        <Card className="mt-6">
+          <CardHeader title="Material received at this site" description="Total of every item from all vendor bills" />
+          <MaterialSummary projectId={id} />
         </Card>
       )}
       {tab === "contractors" && (

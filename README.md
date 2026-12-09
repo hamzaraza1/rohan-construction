@@ -42,8 +42,11 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 - **Projects:** one contract type only (**With Material**). Cards and table view. Project page tabs:
   overview, client payments, vendors, contractors, site expenses, withdrawals, cash book.
 - **Client payments:** cash, bank transfer, cheque.
-- **Vendors:** each vendor has a **separate ledger for every site**. Entries are bills (material
-  received) and payments, with a running balance.
+- **Vendors:** each vendor has a **separate ledger for every site**. Entries are bills and
+  payments, with a running balance.
+  - A material bill lists each item with size/grade, quantity, unit and rate, e.g.
+    Steel 12mm · 2.5 Ton × Rs. 265,000. The bill amount is worked out from the items.
+  - "Material received" shows the total of each item per site.
 - **Contractors:** same as vendors. Each contractor has a separate ledger per site, with work
   bills and payments (advance / installment).
 - **Site expenses:** small site costs (transport, fuel, daily labour, misc.), with receipt attachment.
@@ -70,10 +73,10 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (40 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (45 checks). Among them:
 - form validation
 - creating a project
-- vendor and contractor site ledgers with running balance
+- vendor bills with items (quantity × rate), vendor and contractor site ledgers with running balance
 - client payment, expense with receipt and withdrawal
 - sorting, pagination and filters
 - delete confirmation

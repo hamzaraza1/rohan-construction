@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { AccountsTable, BalanceText, LedgerTable } from "./tables";
+import { AccountsTable, BalanceText, LedgerTable, MaterialSummary } from "./tables";
 import { RowActions } from "./RowActions";
 import { LedgerEntryForm, PartyForm } from "@/components/forms/forms";
 import { cn } from "@/lib/cn";
@@ -211,6 +211,13 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
         />
         <LedgerTable key={site} type={type} partyId={id} projectId={site || undefined} />
       </Card>
+
+      {type === "VENDOR" && (
+        <Card className="mt-6">
+          <CardHeader title={project ? `Material received at ${project.name}` : "Material received, all sites"} description="Total quantity of each item from this vendor's bills" />
+          <MaterialSummary key={site} partyId={id} projectId={site || undefined} />
+        </Card>
+      )}
 
       {form && <PartyForm type={type} party={party} onClose={() => setForm(false)} />}
       {entry && <LedgerEntryForm type={type} partyId={id} projectId={site || undefined} kind={entry} onClose={() => setEntry(null)} />}

@@ -74,8 +74,22 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   // 4. Vendor ledger for this site: bill then payment
   await page.getByRole("button", { name: "Vendor entry" }).click();
   await page.selectOption("#partyId", { label: "Al-Madina Cement Store · Cement" });
-  await page.fill("#amount", "300000");
-  await page.fill("#description", "Cement 200 bags");
+  check("vendor bill asks for items, not a lump amount", (await page.locator("#amount").count()) === 0 && (await visible(page.locator("#item-name-0"))));
+  await save("Save");
+  check("bill item validation", await visible(dialog().getByText("Item is required")));
+  await page.fill("#item-name-0", "Cement");
+  await page.fill("#item-size-0", "OPC, DG Khan");
+  await page.fill("#item-qty-0", "150");
+  await page.selectOption("#item-unit-0", "Bags");
+  await page.fill("#item-rate-0", "1500");
+  await dialog().getByRole("button", { name: "Add another item" }).click();
+  await page.fill("#item-name-1", "Steel");
+  await page.fill("#item-size-1", "12mm");
+  await page.fill("#item-qty-1", "0.5");
+  await page.selectOption("#item-unit-1", "Ton");
+  await page.fill("#item-rate-1", "150000");
+  check("bill total = sum of qty × rate", await visible(dialog().getByText("Rs. 300,000")));
+  await page.fill("#billNo", "CH-4471");
   await save("Save");
   check("vendor entry: closes after save", await closed());
   await page.getByRole("tab", { name: /Vendors/ }).click();
@@ -84,6 +98,8 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.waitForURL(/\/vendors\/v2\?site=n/);
   check("opens vendor ledger for this site", await visible(page.getByText("Ledger: Test Garden Town House")));
   check("site ledger balance = bill", await visible(page.locator("text=Balance").locator("..").getByText("Rs. 300,000")));
+  check("ledger shows item details", (await visible(page.getByText("12mm"))) && (await visible(page.getByText(/Bill # CH-4471/))));
+  check("material received summary", await visible(page.getByRole("cell", { name: "150 Bags" })));
   await page.getByRole("button", { name: "Add payment" }).click();
   check("payment form preselects site and shows balance", await visible(dialog().getByText(/Rs\. 300,000 payable/)));
   await page.fill("#amount", "120000");
@@ -96,7 +112,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.goto(BASE + "/contractors");
   await page.getByRole("button", { name: "Add contractor" }).click();
   await save("Save");
-  check("contractor form: required errors", (await visible(dialog().getByText("Name is required"))) && (await visible(dialog().getByText("Phone number is required"))));
+  check("contractor form: name required, phone optional", (await visible(dialog().getByText("Name is required"))) && (await dialog().getByText("Phone number is required").count()) === 0);
   await page.fill("#name", "Test Waterproofing Co");
   await page.fill("#phone", "12345");
   await page.fill("#work", "Waterproofing");

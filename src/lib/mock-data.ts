@@ -1,7 +1,7 @@
 // Data for the Stage 1 frontend: an empty start, or deterministic sample data
 // (same output every time) that can be loaded from Settings.
 
-import type { ClientPayment, DataState, Expense, LedgerEntry, Party, PartyType, PaymentMethod, Project, Withdrawal } from "./types";
+import type { BillItem, ClientPayment, DataState, Expense, LedgerEntry, Party, PartyType, PaymentMethod, Project, Withdrawal } from "./types";
 
 /** Sample data is generated up to this date. */
 export const DEMO_TODAY = "2026-12-09";
@@ -59,16 +59,17 @@ const CONTRACTORS: Omit<Party, "id">[] = [
   { name: "Anwar Paint Contractor", phone: "0311-4123399", work: "Paint & polish", isActive: true },
 ];
 
-// What each vendor's bills look like: [description, typical bill size].
-const VENDOR_ITEMS: [string, number][][] = [
-  [["Steel 60 grade, 2.5 ton", 750_000], ["Steel 60 grade, 4 ton", 1_200_000], ["Steel 40 grade, 1.5 ton", 420_000]],
-  [["Cement, 200 bags", 290_000], ["Cement, 350 bags", 505_000], ["White cement, 40 bags", 96_000]],
-  [["Bricks A-class, 20,000", 340_000], ["Bricks A-class, 12,000", 205_000]],
-  [["Sand (Ravi), 4 trolleys", 112_000], ["Crush 1/2\", 3 dumpers", 186_000], ["Chenab sand, 2 dumpers", 98_000]],
-  [["Floor tiles, 2,400 sq ft", 620_000], ["Bath fittings set", 410_000], ["Marble, 900 sq ft", 545_000]],
-  [["Wiring & conduit, first lot", 285_000], ["Switches, sockets, DB", 190_000]],
-  [["Shuttering ply, 60 sheets", 260_000], ["Main door & frames", 380_000]],
-  [["Paint & putty, first lot", 215_000], ["Polish & sealer", 140_000]],
+// What each vendor delivers: [item, size, unit, rate, typical quantity].
+type ItemSpec = [string, string, string, number, number];
+const VENDOR_ITEMS: ItemSpec[][] = [
+  [["Steel", "10mm (60 grade)", "Ton", 268_000, 1.5], ["Steel", "12mm (60 grade)", "Ton", 265_000, 2.5], ["Steel", "16mm (60 grade)", "Ton", 262_000, 2], ["Steel", "20mm (60 grade)", "Ton", 262_000, 1.5]],
+  [["Cement", "OPC, DG Khan", "Bags", 1_430, 300], ["Cement", "OPC, Lucky", "Bags", 1_450, 200], ["White cement", "Maple Leaf", "Bags", 2_400, 30]],
+  [["Bricks", "A-class", "Nos", 17, 15_000], ["Bricks", "B-class", "Nos", 14, 8_000]],
+  [["Sand", "Ravi", "Trolley", 26_000, 3], ["Sand", "Chenab", "Dumper", 48_000, 2], ["Crush", "1/2 inch", "Cft", 140, 900], ["Crush", "3/4 inch", "Cft", 135, 700]],
+  [["Floor tiles", "24x24 porcelain", "Sq ft", 260, 1_800], ["Wall tiles", "12x24 glossy", "Sq ft", 210, 1_200], ["Marble", "Ziarat white", "Sq ft", 620, 600], ["Bath fittings", "Master bath", "Set", 145_000, 2]],
+  [["Wire", "7/29 Pakistan Cables", "Rft", 95, 2_500], ["Conduit pipe", "3/4 inch", "Nos", 260, 300], ["Switches & sockets", "Clipsal", "Lot", 85_000, 1]],
+  [["Shuttering ply", "8x4, 18mm", "Sheets", 4_300, 50], ["Bamboo / balli", "12 ft", "Nos", 650, 200], ["Main door", "Deodar", "Set", 185_000, 1]],
+  [["Paint", "Weather Sheet, ICI", "Litre", 1_150, 180], ["Putty", "Wall putty", "Kg", 120, 800], ["Polish", "Melamine", "Litre", 1_400, 40]],
 ];
 
 // Which vendors / contractors are busy in each part of a project (0 = start, 1 = end).
@@ -174,16 +175,24 @@ export function createMockData(): DataState {
     ms.forEach(({ y, m }, mi) => {
       const progress = mi / plannedMonths;
       let spent = 0;
-      const bill = (type: PartyType, partyId: string, description: string, amount: number) => {
-        const a = round(amount);
-        ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 20), kind: "BILL", amount: a, description });
+      const bill = (type: PartyType, partyId: string, description: string, amount: number, items?: BillItem[]) => {
+        const a = items ? items.reduce((t, it) => t + it.quantity * it.rate, 0) : round(amount);
+        ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 20), kind: "BILL", amount: a, description, items, billNo: items ? `${Math.floor(between(1000, 9999))}` : undefined });
         owed[`${type}:${partyId}`] = (owed[`${type}:${partyId}`] ?? 0) + a;
       };
 
       VENDOR_PHASE.forEach(([a, b], vi) => {
         if (progress < a || progress > b || rand() < 0.35) return;
-        const [desc, size] = pick(VENDOR_ITEMS[vi]);
-        bill("VENDOR", vendors[vi].id, desc, size * between(0.75, 1.25) * (budget / 2_400_000));
+        const scale = between(0.7, 1.3) * (budget / 2_400_000);
+        const specs = VENDOR_ITEMS[vi];
+        const first = pick(specs);
+        const chosen = rand() < 0.4 ? [first, pick(specs.filter((x) => x !== first))] : [first];
+        const items: BillItem[] = chosen.map(([name, size, unit, rate, q]) => {
+          const raw = q * scale;
+          const quantity = unit === "Ton" ? Math.max(0.5, Math.round(raw * 2) / 2) : unit === "Set" || unit === "Lot" ? Math.max(1, Math.round(raw)) : Math.max(1, Math.round(raw / 10) * 10);
+          return { name, size, unit, rate, quantity };
+        });
+        bill("VENDOR", vendors[vi].id, "", 0, items);
       });
       CONTRACTOR_PHASE.forEach(([a, b], ci) => {
         if (progress < a || progress > b || rand() < 0.3) return;

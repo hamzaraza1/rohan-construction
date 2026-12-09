@@ -47,6 +47,16 @@ export interface Party {
   isActive: boolean;
 }
 
+/** One material line on a vendor bill, e.g. Steel · 12mm · 2.5 Ton × Rs. 270,000. */
+export interface BillItem {
+  name: string;
+  /** Size / grade / brand, e.g. "12mm", "60 grade", "DG Khan OPC". */
+  size?: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+}
+
 /** One line in a vendor's or contractor's ledger for one site. */
 export interface LedgerEntry {
   id: string;
@@ -57,6 +67,10 @@ export interface LedgerEntry {
   kind: EntryKind;
   amount: number;
   description: string;
+  /** Vendor bills: what material came. The bill amount is the total of these lines. */
+  items?: BillItem[];
+  /** Vendor's bill / challan number. */
+  billNo?: string;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;

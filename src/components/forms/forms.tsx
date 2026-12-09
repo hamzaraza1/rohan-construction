@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf } from "@/lib/calculations";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
-import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS } from "@/lib/format";
+import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
 import { FileDrop } from "@/components/ui/FileDrop";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { FormModal, Grid, InfoBox, MethodField, ProjectSelect } from "./common";
 
@@ -181,7 +183,7 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
   const key = type === "VENDOR" ? "vendors" : "contractors";
   const { values, set, bind, errors, handleSubmit } = useForm<PartyF>(
     { name: party?.name ?? "", phone: party?.phone ?? "", work: party?.work ?? "", address: party?.address ?? "", isActive: party?.isActive ?? true },
-    (v) => clean({ name: required(v.name, "Name"), phone: checkPhone(v.phone), work: required(v.work, L.workLabel) }) as Errors<PartyF>,
+    (v) => clean({ name: required(v.name, "Name"), phone: v.phone.trim() ? checkPhone(v.phone) : undefined, work: required(v.work, L.workLabel) }) as Errors<PartyF>,
   );
   const submit = handleSubmit((v) => {
     const row = { name: v.name.trim(), phone: v.phone.trim(), work: v.work.trim(), address: v.address.trim() || undefined, isActive: v.isActive };
@@ -202,7 +204,7 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
         <FormField label="Name" htmlFor="name" error={errors.name} required>
           <Input {...bind("name")} placeholder={type === "VENDOR" ? "e.g. Ittefaq Steel Traders" : "e.g. Ustad Akram"} />
         </FormField>
-        <FormField label="Phone" htmlFor="phone" error={errors.phone} required>
+        <FormField label="Phone" htmlFor="phone" error={errors.phone} hint="Optional">
           <Input {...bind("phone")} placeholder="0300-1234567" inputMode="tel" />
         </FormField>
       </Grid>
@@ -219,7 +221,78 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
 
 // ------------------------------------------------------------ ledger entry
 
-type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; method: PaymentMethod; reference: string };
+type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; method: PaymentMethod; reference: string };
+type ItemRow = { key: number; name: string; size: string; quantity: string; unit: string; rate: string };
+
+let itemKey = 0;
+const blankItem = (): ItemRow => ({ key: ++itemKey, name: "", size: "", quantity: "", unit: "Ton", rate: "" });
+const num = (s: string) => Number(String(s).replace(/,/g, "").trim());
+const lineTotal = (r: ItemRow) => (num(r.quantity) > 0 && num(r.rate) > 0 ? Math.round(num(r.quantity) * num(r.rate) * 100) / 100 : 0);
+
+function checkItem(r: ItemRow) {
+  const e: Partial<Record<"name" | "quantity" | "rate", string>> = {};
+  if (!r.name.trim()) e.name = "Item is required";
+  const q = String(r.quantity).replace(/,/g, "").trim();
+  if (!q) e.quantity = "Required";
+  else if (!/^\d+(\.\d{1,3})?$/.test(q) || num(q) <= 0) e.quantity = "Invalid";
+  const rt = String(r.rate).replace(/,/g, "").trim();
+  if (!rt) e.rate = "Required";
+  else if (!/^\d+(\.\d{1,2})?$/.test(rt) || num(rt) <= 0) e.rate = "Invalid";
+  return e;
+}
+
+/** Material lines on a vendor bill. The bill total is worked out from these. */
+function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRow[]; onChange: (r: ItemRow[]) => void; showErrors: boolean; suggestions: string[] }) {
+  const set = (key: number, patch: Partial<ItemRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const total = rows.reduce((t, r) => t + lineTotal(r), 0);
+  return (
+    <div className="space-y-3">
+      <datalist id="item-names">{suggestions.map((n) => <option key={n} value={n} />)}</datalist>
+      {rows.map((r, i) => {
+        const e = showErrors ? checkItem(r) : {};
+        return (
+          <div key={r.key} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Item {i + 1}</span>
+              {rows.length > 1 && (
+                <button type="button" onClick={() => onChange(rows.filter((x) => x.key !== r.key))} className="text-xs font-medium text-red-600 hover:underline">Remove</button>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Item" htmlFor={`item-name-${i}`} error={e.name} required>
+                <Input id={`item-name-${i}`} list="item-names" value={r.name} invalid={Boolean(e.name)} onChange={(ev) => set(r.key, { name: ev.target.value })} placeholder="e.g. Steel, Cement, Bricks" />
+              </FormField>
+              <FormField label="Size / grade / brand" htmlFor={`item-size-${i}`}>
+                <Input id={`item-size-${i}`} value={r.size} onChange={(ev) => set(r.key, { size: ev.target.value })} placeholder="e.g. 12mm, 60 grade, DG Khan" />
+              </FormField>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <FormField label="Quantity" htmlFor={`item-qty-${i}`} error={e.quantity} required>
+                <Input id={`item-qty-${i}`} inputMode="decimal" value={r.quantity} invalid={Boolean(e.quantity)} onChange={(ev) => set(r.key, { quantity: ev.target.value })} placeholder="0" />
+              </FormField>
+              <FormField label="Unit" htmlFor={`item-unit-${i}`}>
+                <Select id={`item-unit-${i}`} value={r.unit} onChange={(ev) => set(r.key, { unit: ev.target.value })}>
+                  {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                </Select>
+              </FormField>
+              <FormField label={`Rate per ${r.unit}`} htmlFor={`item-rate-${i}`} error={e.rate} required>
+                <Input id={`item-rate-${i}`} inputMode="decimal" value={r.rate} invalid={Boolean(e.rate)} onChange={(ev) => set(r.key, { rate: ev.target.value })} placeholder="Rs." />
+              </FormField>
+              <div className="min-w-0">
+                <span className="mb-1.5 block text-sm font-medium text-slate-700">Amount</span>
+                <p className="tabular flex h-10 items-center text-sm font-semibold text-slate-900">{formatMoney(lineTotal(r))}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="secondary" size="sm" onClick={() => onChange([...rows, blankItem()])}><Plus className="size-4" /> Add another item</Button>
+        <p className="text-sm text-slate-600">Bill total: <b className="tabular text-base text-slate-900">{formatMoney(total)}</b></p>
+      </div>
+    </div>
+  );
+}
 
 /** A bill or a payment in a vendor's / contractor's ledger for one site. */
 export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose }: { type: PartyType; entry?: LedgerEntry; partyId?: string; projectId?: string; kind?: EntryKind; onClose: () => void }) {
@@ -227,6 +300,10 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
   const toast = useToast();
   const L = PARTY_LABELS[type];
   const parties = type === "VENDOR" ? data.vendors : data.contractors;
+  const [items, setItems] = useState<ItemRow[]>(() =>
+    entry?.items?.length ? entry.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate) })) : [blankItem()],
+  );
+  const [tried, setTried] = useState(false);
   const { values, set, bind, errors, handleSubmit } = useForm<EntryF>(
     {
       partyId: entry?.partyId ?? partyId ?? "",
@@ -235,34 +312,57 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
       date: entry?.date ?? today(),
       amount: amountText(entry?.amount),
       description: entry?.description ?? "",
+      billNo: entry?.billNo ?? "",
       method: entry?.method ?? "CASH",
       reference: entry?.reference ?? "",
     },
-    (v) => clean({ partyId: required(v.partyId, L.one), projectId: required(v.projectId, "Project"), date: checkDate(v.date), amount: checkAmount(v.amount), description: v.kind === "BILL" ? required(v.description, "Description") : undefined }) as Errors<EntryF>,
+    (v) => {
+      const itemised = type === "VENDOR" && v.kind === "BILL";
+      return clean({
+        partyId: required(v.partyId, L.one),
+        projectId: required(v.projectId, "Project"),
+        date: checkDate(v.date),
+        amount: itemised ? undefined : checkAmount(v.amount),
+        description: v.kind === "BILL" && !itemised ? required(v.description, "Description") : undefined,
+      }) as Errors<EntryF>;
+    },
   );
+  const itemised = type === "VENDOR" && values.kind === "BILL";
+  const suggestions = useMemo(() => [...new Set(data.ledger.flatMap((e) => e.items?.map((i) => i.name) ?? []))].sort(), [data.ledger]);
 
   const current = values.partyId && values.projectId ? balanceOf(data.ledger.filter((e) => e.partyType === type && e.partyId === values.partyId && e.projectId === values.projectId && e.id !== entry?.id)) : undefined;
 
-  const submit = handleSubmit((v) => {
-    const row = {
-      partyType: type,
-      partyId: v.partyId,
-      projectId: v.projectId,
-      kind: v.kind,
-      date: v.date,
-      amount: parseAmount(v.amount),
-      description: v.description.trim() || (v.kind === "PAYMENT" ? "Payment" : ""),
-      method: v.kind === "PAYMENT" ? v.method : undefined,
-      reference: v.kind === "PAYMENT" ? v.reference.trim() || undefined : undefined,
-    };
-    if (entry) update("ledger", entry.id, row);
-    else add("ledger", row);
-    toast(`${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
-    onClose();
-  });
+  const submit = (ev: FormEvent) => {
+    setTried(true);
+    const itemsOk = !itemised || items.every((r) => Object.keys(checkItem(r)).length === 0);
+    handleSubmit((v) => {
+      if (!itemsOk) {
+        document.getElementById("item-name-0")?.scrollIntoView({ block: "center" });
+        return;
+      }
+      const billItems = itemised ? items.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate) })) : undefined;
+      const row = {
+        partyType: type,
+        partyId: v.partyId,
+        projectId: v.projectId,
+        kind: v.kind,
+        date: v.date,
+        amount: billItems ? Math.round(billItems.reduce((t, i) => t + i.quantity * i.rate, 0) * 100) / 100 : parseAmount(v.amount),
+        description: v.description.trim() || (v.kind === "PAYMENT" ? "Payment" : ""),
+        items: billItems,
+        billNo: v.kind === "BILL" ? v.billNo.trim() || undefined : undefined,
+        method: v.kind === "PAYMENT" ? v.method : undefined,
+        reference: v.kind === "PAYMENT" ? v.reference.trim() || undefined : undefined,
+      };
+      if (entry) update("ledger", entry.id, row);
+      else add("ledger", row);
+      toast(`${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
+      onClose();
+    })(ev);
+  };
 
   return (
-    <FormModal title={`${entry ? "Edit" : "Add"} ${L.one.toLowerCase()} ledger entry`} description="Each site has its own ledger" onClose={onClose} onSubmit={submit}>
+    <FormModal title={`${entry ? "Edit" : "Add"} ${L.one.toLowerCase()} ledger entry`} description="Each site has its own ledger" onClose={onClose} onSubmit={submit} size={itemised ? "lg" : "md"}>
       <FormField label="Entry type">
         <Segmented
           name="kind"
@@ -291,17 +391,38 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
           <b>{current.balance > 0 ? `${formatMoney(current.balance)} payable` : current.balance < 0 ? `${formatMoney(-current.balance)} advance with them` : "settled (Rs. 0)"}</b>
         </InfoBox>
       )}
-      <Grid>
-        <FormField label="Date" htmlFor="date" error={errors.date} required>
-          <Input {...bind("date")} type="date" />
-        </FormField>
-        <FormField label="Amount (Rs.)" htmlFor="amount" error={errors.amount} required>
-          <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
-        </FormField>
-      </Grid>
-      <FormField label="Description" htmlFor="description" error={errors.description} required={values.kind === "BILL"}>
-        <Input {...bind("description")} placeholder={values.kind === "PAYMENT" ? "e.g. Advance, installment" : type === "VENDOR" ? "e.g. Cement 200 bags" : "e.g. Brick work ground floor"} />
-      </FormField>
+      {itemised ? (
+        <>
+          <Grid>
+            <FormField label="Date" htmlFor="date" error={errors.date} required>
+              <Input {...bind("date")} type="date" />
+            </FormField>
+            <FormField label="Bill / challan no." htmlFor="billNo">
+              <Input {...bind("billNo")} placeholder="Optional" />
+            </FormField>
+          </Grid>
+          <FormField label="Material received">
+            <ItemsEditor rows={items} onChange={setItems} showErrors={tried} suggestions={suggestions} />
+          </FormField>
+          <FormField label="Note" htmlFor="description">
+            <Input {...bind("description")} placeholder="Optional, e.g. delivered at site, vehicle no." />
+          </FormField>
+        </>
+      ) : (
+        <>
+          <Grid>
+            <FormField label="Date" htmlFor="date" error={errors.date} required>
+              <Input {...bind("date")} type="date" />
+            </FormField>
+            <FormField label="Amount (Rs.)" htmlFor="amount" error={errors.amount} required>
+              <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
+            </FormField>
+          </Grid>
+          <FormField label="Description" htmlFor="description" error={errors.description} required={values.kind === "BILL"}>
+            <Input {...bind("description")} placeholder={values.kind === "PAYMENT" ? "e.g. Advance, installment" : "e.g. Brick work ground floor"} />
+          </FormField>
+        </>
+      )}
       {values.kind === "PAYMENT" && (
         <>
           <FormField label="Paid by">

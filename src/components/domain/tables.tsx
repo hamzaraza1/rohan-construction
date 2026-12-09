@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind } from "@/lib/calculations";
-import { formatDate, formatMoney, PARTY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
@@ -177,7 +177,21 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
       header: "Description",
       render: (r) => (
         <div className="min-w-40">
-          <span className="text-slate-800">{r.description}</span>
+          {r.items?.length ? (
+            <ul className="space-y-0.5">
+              {r.items.map((it, i) => (
+                <li key={i} className="text-slate-800">
+                  <span className="font-medium">{it.name}</span>
+                  {it.size && <span className="text-slate-600"> {it.size}</span>}
+                  <span className="text-slate-600"> · {formatQty(it.quantity)} {it.unit}</span>
+                  <span className="text-xs text-slate-500"> × {money(it.rate)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-slate-800">{r.description}</span>
+          )}
+          {(r.billNo || (r.items?.length && r.description)) && <span className="block text-xs text-slate-500">{[r.billNo && `Bill # ${r.billNo}`, r.items?.length ? r.description : ""].filter(Boolean).join(" · ")}</span>}
           {r.kind === "PAYMENT" && r.method && <span className="block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}
         </div>
       ),
@@ -196,8 +210,8 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
         columns={columns}
         rowKey={(r) => r.id}
         pageSize={25}
-        searchText={(r) => `${r.description} ${r.reference ?? ""} ${parties.get(r.partyId)?.name ?? ""} ${lookup.project.get(r.projectId)?.name ?? ""}`}
-        searchPlaceholder="Search description, reference…"
+        searchText={(r) => `${r.description} ${r.items?.map((i) => `${i.name} ${i.size ?? ""}`).join(" ") ?? ""} ${r.billNo ?? ""} ${r.reference ?? ""} ${parties.get(r.partyId)?.name ?? ""} ${lookup.project.get(r.projectId)?.name ?? ""}`}
+        searchPlaceholder="Search item, description, bill no…"
         emptyTitle="No ledger entries yet"
         emptyDescription={`Add a ${L.billLabel.toLowerCase()} or a payment to start this ledger.`}
         toolbar={
@@ -438,6 +452,57 @@ export function CashBookTable({ projectId, limit }: { projectId?: string; limit?
               </tr>
             )
       }
+    />
+  );
+}
+
+// ------------------------------------------------------ material received
+
+/** Total quantity of each item received (from vendor bills), e.g. Steel 12mm: 7.5 Ton. */
+export function MaterialSummary({ partyId, projectId }: { partyId?: string; projectId?: string }) {
+  const { data } = useStore();
+  const lookup = useLookup();
+  const rows = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; size?: string; unit: string; quantity: number; amount: number; bills: number; vendors: Set<string> }>();
+    for (const e of data.ledger) {
+      if (e.partyType !== "VENDOR" || e.kind !== "BILL" || !e.items) continue;
+      if ((partyId && e.partyId !== partyId) || (projectId && e.projectId !== projectId)) continue;
+      for (const it of e.items) {
+        const key = `${it.name.toLowerCase()}|${(it.size ?? "").toLowerCase()}|${it.unit}`;
+        const row = map.get(key) ?? { key, name: it.name, size: it.size, unit: it.unit, quantity: 0, amount: 0, bills: 0, vendors: new Set<string>() };
+        row.quantity += it.quantity;
+        row.amount += it.quantity * it.rate;
+        row.bills += 1;
+        row.vendors.add(e.partyId);
+        map.set(key, row);
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.size ?? "").localeCompare(b.size ?? ""));
+  }, [data.ledger, partyId, projectId]);
+  type R = (typeof rows)[number];
+  const columns: Column<R>[] = [
+    { key: "name", header: "Item", sortValue: (r) => r.name, render: (r) => <span className="font-medium text-slate-900">{r.name}{r.size && <span className="block text-xs font-normal text-slate-500">{r.size}</span>}</span> },
+    ...(partyId ? [] : [{ key: "vendors", header: "Vendors", render: (r: R) => <span className="text-slate-600">{[...r.vendors].map((v) => lookup.vendor.get(v)?.name).join(", ")}</span> }]),
+    { key: "qty", header: "Total received", align: "right", sortValue: (r) => r.quantity, render: (r) => <span className="font-semibold">{formatQty(r.quantity)} {r.unit}</span> },
+    { key: "rate", header: "Avg. rate", align: "right", render: (r) => money(r.quantity ? r.amount / r.quantity : 0) },
+    { key: "amount", header: "Amount", align: "right", sortValue: (r) => r.amount, render: (r) => money(r.amount) },
+    { key: "bills", header: "Bills", align: "center", render: (r) => r.bills },
+  ];
+  return (
+    <DataTable
+      rows={rows}
+      columns={columns}
+      rowKey={(r) => r.key}
+      hidePagination={rows.length <= 10}
+      emptyTitle="No material received yet"
+      emptyDescription="Material bills with items will be totalled here."
+      footer={(rs) => (
+        <tr>
+          <td className="px-4 py-3" colSpan={columns.length - 3}>Total</td>
+          <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.amount))}</td>
+          <td />
+        </tr>
+      )}
     />
   );
 }
