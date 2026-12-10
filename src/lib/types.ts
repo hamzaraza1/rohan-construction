@@ -75,6 +75,8 @@ export interface LedgerEntry {
   billNo?: string;
   /** Vendor entries only: material taken but not paid yet. Not counted as cash out until marked paid. */
   unpaid?: boolean;
+  /** Vendor entries only: partly paid. How much of `amount` has been paid; the rest is unpaid. */
+  paidAmount?: number;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;

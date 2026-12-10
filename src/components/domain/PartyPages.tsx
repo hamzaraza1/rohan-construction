@@ -4,7 +4,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useMemo, useState } from "react";
 import { Banknote, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
-import { accounts, isPaidOut, partyTotals, sum } from "@/lib/calculations";
+import { accounts, paidOf, partyTotals, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
 import { todayIso } from "@/lib/dates";
 import type { EntryKind, Party, PartyType } from "@/lib/types";
@@ -42,7 +42,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
   const all = useMemo(() => accounts(data, { partyType: type }), [data, type]);
   const isVendor = type === "VENDOR";
   const month = todayIso().slice(0, 7);
-  const paidThisMonth = sum(data.ledger.filter((e) => e.partyType === type && isPaidOut(e) && e.date.startsWith(month)), (e) => e.amount);
+  const paidThisMonth = sum(data.ledger.filter((e) => e.partyType === type && e.date.startsWith(month)), paidOf);
   type R = (typeof rows)[number];
 
   const columns: Column<R>[] = [

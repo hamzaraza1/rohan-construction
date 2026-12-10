@@ -117,6 +117,17 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await save("Save");
   await closed();
   check("unpaid entry shown separately, not in paid", (await visible(page.getByText("Paid Rs. 425,000 · Unpaid Rs. 60,000"))) && (await visible(page.getByText("Unpaid", { exact: true }).first())));
+  await page.getByRole("button", { name: "Add entry" }).click();
+  await page.fill("#amount", "484000");
+  await page.selectOption("#status", "PARTLY");
+  await page.fill("#paidAmount", "500000");
+  await save("Save");
+  check("partly paid: paid amount must be less than total", await visible(dialog().getByText(/Must be less than the total/)));
+  await page.fill("#paidAmount", "200000");
+  check("partly paid: shows the rest as still unpaid", await visible(dialog().getByText("Rs. 284,000")));
+  await save("Save");
+  await closed();
+  check("partly paid splits into paid and unpaid", (await visible(page.getByText("Paid Rs. 625,000 · Unpaid Rs. 344,000"))) && (await visible(page.getByText("Partly paid", { exact: true }).first())));
   check("other sites shown as separate chips", (await page.getByRole("button", { pressed: false }).filter({ hasText: "RC-" }).count()) > 2);
 
   // 5. Contractor: add with validation, separate ledger, delete

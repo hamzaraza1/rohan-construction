@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useLookup, useStore } from "@/lib/store";
-import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind } from "@/lib/calculations";
+import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus } from "@/lib/calculations";
 import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
@@ -165,7 +165,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
 
   const rows = useMemo(() => {
     const es = data.ledger.filter((e) => e.partyType === type && (!partyId || e.partyId === partyId) && (!projectId || e.projectId === projectId));
-    return withRunningBalance(es).filter((e) => (!kind || (isVendor ? (kind === "UNPAID") === Boolean(e.unpaid) : e.kind === kind)) && inRange(e.date, range));
+    return withRunningBalance(es).filter((e) => (!kind || (isVendor ? (kind === "UNPAID" ? unpaidOf(e) > 0 : vendorStatus(e) === "PAID") : e.kind === kind)) && inRange(e.date, range));
   }, [data.ledger, type, partyId, projectId, kind, range, isVendor]);
   type R = (typeof rows)[number];
 
@@ -199,8 +199,18 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
     },
     ...(isVendor
       ? [
-          { key: "status", header: "Status", render: (r: R) => (r.unpaid ? <Badge tone="amber">Unpaid</Badge> : <span className="whitespace-nowrap"><Badge tone="green">Paid</Badge>{r.method && <span className="mt-0.5 block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}</span>) },
-          { key: "paid", header: "Amount", align: "right" as const, render: (r: R) => <span className={cn("font-semibold", r.unpaid ? "text-amber-700" : "text-slate-900")}>{money(r.amount)}</span> },
+          { key: "status", header: "Status", render: (r: R) => (r.unpaid ? <Badge tone="amber">Unpaid</Badge> : <span className="whitespace-nowrap">{vendorStatus(r) === "PARTLY" ? <Badge tone="blue">Partly paid</Badge> : <Badge tone="green">Paid</Badge>}{r.method && <span className="mt-0.5 block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}</span>) },
+          { key: "paid", header: "Amount", align: "right" as const, render: (r: R) => (
+            <span className={cn("block font-semibold", r.unpaid ? "text-amber-700" : "text-slate-900")}>
+              {money(r.amount)}
+              {vendorStatus(r) === "PARTLY" && (
+                <span className="block text-xs font-normal">
+                  <span className="text-emerald-700">Paid {money(paidOf(r))}</span>
+                  <span className="block font-medium text-amber-700">Due {money(unpaidOf(r))}</span>
+                </span>
+              )}
+            </span>
+          ) },
         ]
       : [
           { key: "bill", header: "Bill", align: "right" as const, render: (r: R) => (r.kind === "BILL" ? money(r.amount) : <span className="text-slate-300">—</span>) },
@@ -228,7 +238,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
               <FilterSelect label="Status" value={kind} onChange={setKind}>
                 <option value="">Paid & unpaid</option>
                 <option value="PAID">Paid only</option>
-                <option value="UNPAID">Unpaid only</option>
+                <option value="UNPAID">Unpaid / partly paid</option>
               </FilterSelect>
             ) : (
               <FilterSelect label="Entry type" value={kind} onChange={setKind}>
@@ -242,9 +252,9 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
         }
         footer={(rs) => {
           const billed = sum(rs.filter((r) => r.kind === "BILL"), (r) => r.amount);
-          const paid = sum(rs.filter((r) => r.kind === "PAYMENT" && !r.unpaid), (r) => r.amount);
+          const paid = sum(rs, paidOf);
           if (isVendor) {
-            const unpaid = sum(rs.filter((r) => r.unpaid), (r) => r.amount);
+            const unpaid = sum(rs, unpaidOf);
             return (
               <>
                 <tr>

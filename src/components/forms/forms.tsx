@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
-import { balanceOf } from "@/lib/calculations";
+import { balanceOf, vendorStatus } from "@/lib/calculations";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
@@ -221,7 +221,7 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
 
 // ------------------------------------------------------------ ledger entry
 
-type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; status: "PAID" | "UNPAID"; method: PaymentMethod; reference: string };
+type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; status: "PAID" | "PARTLY" | "UNPAID"; paidAmount: string; method: PaymentMethod; reference: string };
 type ItemRow = { key: number; name: string; size: string; quantity: string; unit: string; rate: string; rateUnit: string };
 
 let itemKey = 0;
@@ -301,6 +301,15 @@ function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRo
   );
 }
 
+/** Partly paid amount: required, more than 0 and less than the total. */
+function checkPart(v: string, total: number) {
+  const e = checkAmount(v);
+  if (e) return e;
+  const n = parseAmount(v);
+  if (total > 0 && n >= total) return "Must be less than the total. Choose Paid if it is fully paid.";
+  return undefined;
+}
+
 const isBlank = (r: ItemRow) => !r.name.trim() && !r.size.trim() && !String(r.quantity).trim() && !String(r.rate).trim();
 
 /**
@@ -319,6 +328,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
   const [tried, setTried] = useState(false);
   const filled = items.filter((r) => !isBlank(r));
   const hasItems = isVendor && filled.length > 0;
+  const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
   const { values, set, bind, errors, handleSubmit } = useForm<EntryF>(
     {
       partyId: entry?.partyId ?? partyId ?? "",
@@ -328,7 +338,8 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
       amount: amountText(entry?.amount),
       description: entry?.description ?? "",
       billNo: entry?.billNo ?? "",
-      status: entry?.unpaid ? "UNPAID" : "PAID",
+      status: entry ? vendorStatus(entry) : "PAID",
+      paidAmount: entry?.paidAmount !== undefined && entry.paidAmount < entry.amount ? amountText(entry.paidAmount) : "",
       method: entry?.method ?? "CASH",
       reference: entry?.reference ?? "",
     },
@@ -338,11 +349,11 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         projectId: required(v.projectId, "Project"),
         date: checkDate(v.date),
         amount: hasItems ? undefined : checkAmount(v.amount),
+        paidAmount: isVendor && v.status === "PARTLY" ? checkPart(v.paidAmount, hasItems ? itemsTotal : parseAmount(v.amount)) : undefined,
         description: !isVendor && v.kind === "BILL" ? required(v.description, "Description") : undefined,
       }) as Errors<EntryF>,
   );
   const suggestions = useMemo(() => [...new Set(data.ledger.flatMap((e) => e.items?.map((i) => i.name) ?? []))].sort(), [data.ledger]);
-  const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
 
   const current = !isVendor && values.partyId && values.projectId ? balanceOf(data.ledger.filter((e) => e.partyType === type && e.partyId === values.partyId && e.projectId === values.projectId && e.id !== entry?.id)) : undefined;
 
@@ -355,6 +366,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         return;
       }
       const unpaid = isVendor && v.status === "UNPAID";
+      const partly = isVendor && v.status === "PARTLY";
       const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate), rateUnit: r.rateUnit !== r.unit ? r.rateUnit : undefined })) : undefined;
       const row = {
         partyType: type,
@@ -367,12 +379,13 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         items: lineItems,
         billNo: isVendor ? v.billNo.trim() || undefined : undefined,
         unpaid: unpaid || undefined,
+        paidAmount: partly ? parseAmount(v.paidAmount) : undefined,
         method: v.kind === "PAYMENT" && !unpaid ? v.method : undefined,
         reference: v.kind === "PAYMENT" && !unpaid ? v.reference.trim() || undefined : undefined,
       };
       if (entry) update("ledger", entry.id, row);
       else add("ledger", row);
-      toast(isVendor ? `Vendor entry ${entry ? "updated" : "added"} (${v.status === "UNPAID" ? "unpaid" : "paid"})` : `${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
+      toast(isVendor ? `Vendor entry ${entry ? "updated" : "added"} (${v.status === "UNPAID" ? "unpaid" : v.status === "PARTLY" ? "partly paid" : "paid"})` : `${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
       onClose();
     })(ev);
   };
@@ -429,9 +442,10 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
             <ItemsEditor rows={items} onChange={setItems} showErrors={tried && hasItems} suggestions={suggestions} />
           </FormField>
           <Grid>
-            <FormField label="Status" htmlFor="status" hint={values.status === "UNPAID" ? "Not counted in expenses until you change it to Paid" : undefined}>
+            <FormField label="Status" htmlFor="status" hint={values.status === "UNPAID" ? "Not counted in expenses until you change it to Paid" : values.status === "PARTLY" ? "Pay more later by editing this entry" : undefined}>
               <Select {...bind("status")}>
                 <option value="PAID">Paid</option>
+                <option value="PARTLY">Partly paid</option>
                 <option value="UNPAID">Unpaid</option>
               </Select>
             </FormField>
@@ -445,6 +459,20 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
               </FormField>
             )}
           </Grid>
+          {values.status === "PARTLY" && (() => {
+            const total = hasItems ? itemsTotal : parseAmount(values.amount) || 0;
+            const paidNow = parseAmount(values.paidAmount) || 0;
+            return (
+              <Grid>
+                <FormField label="Paid so far (Rs.)" htmlFor="paidAmount" error={errors.paidAmount} required>
+                  <Input {...bind("paidAmount")} inputMode="decimal" placeholder="e.g. 200000" />
+                </FormField>
+                <FormField label="Still unpaid">
+                  <p className="tabular flex h-10 items-center rounded-lg bg-amber-50 px-3 text-base font-semibold text-amber-800">{formatMoney(Math.max(0, total - paidNow))}</p>
+                </FormField>
+              </Grid>
+            );
+          })()}
           <FormField label="Note" htmlFor="description">
             <Input {...bind("description")} placeholder="Optional, e.g. advance, delivered at site" />
           </FormField>

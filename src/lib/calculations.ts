@@ -13,8 +13,13 @@ import { itemLabel } from "./format";
 
 export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
 
-/** Money actually paid out (a payment not marked unpaid). */
-export const isPaidOut = (e: LedgerEntry) => e.kind === "PAYMENT" && !e.unpaid;
+/** Money actually paid out by this entry (vendor entries can be unpaid or partly paid). */
+export const paidOf = (e: LedgerEntry) => (e.kind !== "PAYMENT" || e.unpaid ? 0 : Math.min(e.paidAmount ?? e.amount, e.amount));
+/** What is still unpaid on a vendor entry. */
+export const unpaidOf = (e: LedgerEntry) => (e.kind === "PAYMENT" ? e.amount - paidOf(e) : 0);
+export const isPaidOut = (e: LedgerEntry) => paidOf(e) > 0;
+export type VendorStatus = "PAID" | "PARTLY" | "UNPAID";
+export const vendorStatus = (e: LedgerEntry): VendorStatus => (e.unpaid ? "UNPAID" : e.paidAmount !== undefined && e.paidAmount < e.amount ? "PARTLY" : "PAID");
 
 export interface Balance {
   billed: number;
@@ -29,8 +34,8 @@ export interface Balance {
 
 export function balanceOf(entries: LedgerEntry[]): Balance {
   const billed = sum(entries.filter((e) => e.kind === "BILL"), (e) => e.amount);
-  const paid = sum(entries.filter(isPaidOut), (e) => e.amount);
-  const unpaid = sum(entries.filter((e) => e.unpaid), (e) => e.amount);
+  const paid = sum(entries, paidOf);
+  const unpaid = sum(entries, unpaidOf);
   return { billed, paid, balance: billed - paid, unpaid, entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
 }
 
@@ -94,7 +99,7 @@ export interface Financials {
 export function financials(data: DataState, projectId?: string): Financials {
   const on = <T extends { projectId: string }>(rows: T[]) => (projectId ? rows.filter((r) => r.projectId === projectId) : rows);
   const ledger = on(data.ledger);
-  const paid = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && isPaidOut(e)), (e) => e.amount);
+  const paid = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t), paidOf);
   const billed = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && e.kind === "BILL"), (e) => e.amount);
   const contractAmount = sum(projectId ? data.projects.filter((p) => p.id === projectId) : data.projects, (p) => p.contractAmount);
   const received = sum(on(data.clientPayments), (c) => c.amount);
@@ -109,7 +114,7 @@ export function financials(data: DataState, projectId?: string): Financials {
     received,
     clientDue: Math.max(0, contractAmount - received),
     vendorPaid,
-    vendorUnpaid: sum(ledger.filter((e) => e.partyType === "VENDOR" && e.unpaid), (e) => e.amount),
+    vendorUnpaid: sum(ledger.filter((e) => e.partyType === "VENDOR"), unpaidOf),
     contractorPaid,
     siteExpenses,
     totalExpenses,
@@ -164,7 +169,7 @@ export function cashBook(data: DataState, projectId?: string): CashRow[] {
         partyHref: `${e.partyType === "VENDOR" ? "/vendors" : "/contractors"}/${e.partyId}?site=${e.projectId}`,
         description: e.items?.length ? [e.items.map(itemLabel).join(", "), e.description].filter(Boolean).join(" · ") : e.description,
         inflow: 0,
-        outflow: e.amount,
+        outflow: paidOf(e),
       })),
     ...on(data.expenses).map((e) => ({ id: e.id, date: e.date, kind: "EXPENSE" as const, projectId: e.projectId, party: e.paidTo || e.category, description: e.description, inflow: 0, outflow: e.amount })),
     ...on(data.withdrawals).map((w) => ({ id: w.id, date: w.date, kind: "WITHDRAWAL" as const, projectId: w.projectId, party: partner.get(w.partnerId) ?? "", description: w.note || "Withdrawal", inflow: 0, outflow: w.amount })),

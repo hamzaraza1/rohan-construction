@@ -43,7 +43,7 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
   overview, client payments, vendors, contractors, site expenses, withdrawals, cash book.
 - **Client payments:** cash, bank transfer, cheque.
 - **Vendors:** one simple entry per purchase, kept separately per site, with a
-  **Paid / Unpaid** dropdown. Unpaid entries are not counted as expenses until changed to Paid.
+  **Paid / Partly paid / Unpaid** dropdown. For partly paid you enter how much was paid; the rest shows as unpaid. Only the paid part counts as an expense.
   - A payment can list the material it is for: item, size/grade, quantity, unit and rate, e.g.
     Steel 12mm · 2.5 Ton × Rs. 265 per Kg. Items bought in Ton can be priced per Kg (the default) or per Ton. The amount is worked out from the items.
     Leave the items empty for a plain payment such as an advance.
@@ -74,7 +74,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (49 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (52 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance
