@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf } from "@/lib/calculations";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
-import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS } from "@/lib/format";
+import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
 import { FileDrop } from "@/components/ui/FileDrop";
@@ -222,12 +222,12 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
 // ------------------------------------------------------------ ledger entry
 
 type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; method: PaymentMethod; reference: string };
-type ItemRow = { key: number; name: string; size: string; quantity: string; unit: string; rate: string };
+type ItemRow = { key: number; name: string; size: string; quantity: string; unit: string; rate: string; rateUnit: string };
 
 let itemKey = 0;
-const blankItem = (): ItemRow => ({ key: ++itemKey, name: "", size: "", quantity: "", unit: "Ton", rate: "" });
+const blankItem = (): ItemRow => ({ key: ++itemKey, name: "", size: "", quantity: "", unit: "Ton", rate: "", rateUnit: defaultRateUnit("Ton") });
 const num = (s: string) => Number(String(s).replace(/,/g, "").trim());
-const lineTotal = (r: ItemRow) => (num(r.quantity) > 0 && num(r.rate) > 0 ? Math.round(num(r.quantity) * num(r.rate) * 100) / 100 : 0);
+const lineTotal = (r: ItemRow) => (num(r.quantity) > 0 && num(r.rate) > 0 ? Math.round(itemAmount({ quantity: num(r.quantity), unit: r.unit, rate: num(r.rate), rateUnit: r.rateUnit }) * 100) / 100 : 0);
 
 function checkItem(r: ItemRow) {
   const e: Partial<Record<"name" | "quantity" | "rate", string>> = {};
@@ -271,12 +271,19 @@ function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRo
                 <Input id={`item-qty-${i}`} inputMode="decimal" value={r.quantity} invalid={Boolean(e.quantity)} onChange={(ev) => set(r.key, { quantity: ev.target.value })} placeholder="0" />
               </FormField>
               <FormField label="Unit" htmlFor={`item-unit-${i}`}>
-                <Select id={`item-unit-${i}`} value={r.unit} onChange={(ev) => set(r.key, { unit: ev.target.value })}>
+                <Select id={`item-unit-${i}`} value={r.unit} onChange={(ev) => set(r.key, { unit: ev.target.value, rateUnit: defaultRateUnit(ev.target.value) })}>
                   {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                 </Select>
               </FormField>
-              <FormField label={`Rate per ${r.unit}`} htmlFor={`item-rate-${i}`} error={e.rate} required>
-                <Input id={`item-rate-${i}`} inputMode="decimal" value={r.rate} invalid={Boolean(e.rate)} onChange={(ev) => set(r.key, { rate: ev.target.value })} placeholder="Rs." />
+              <FormField label={`Rate per ${r.rateUnit}`} htmlFor={`item-rate-${i}`} error={e.rate} required>
+                <div className="flex gap-1.5">
+                  <Input id={`item-rate-${i}`} style={{ flex: "1 1 0", minWidth: 0, width: "auto" }} inputMode="decimal" value={r.rate} invalid={Boolean(e.rate)} onChange={(ev) => set(r.key, { rate: ev.target.value })} placeholder="Rs." />
+                  {RATE_UNITS[r.unit] && (
+                    <Select id={`item-rate-unit-${i}`} aria-label="Rate per" style={{ width: 76, flexShrink: 0, paddingLeft: 8, paddingRight: 22 }} value={r.rateUnit} onChange={(ev) => set(r.key, { rateUnit: ev.target.value })}>
+                      {RATE_UNITS[r.unit].map((u) => <option key={u.unit} value={u.unit}>/{u.unit}</option>)}
+                    </Select>
+                  )}
+                </div>
               </FormField>
               <div className="min-w-0">
                 <span className="mb-1.5 block text-sm font-medium text-slate-700">Amount</span>
@@ -307,7 +314,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
   const isVendor = type === "VENDOR";
   const parties = isVendor ? data.vendors : data.contractors;
   const [items, setItems] = useState<ItemRow[]>(() =>
-    entry?.items?.length ? entry.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate) })) : [blankItem()],
+    entry?.items?.length ? entry.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate), rateUnit: it.rateUnit ?? it.unit })) : [blankItem()],
   );
   const [tried, setTried] = useState(false);
   const filled = items.filter((r) => !isBlank(r));
@@ -346,14 +353,14 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         document.getElementById("item-name-0")?.scrollIntoView({ block: "center" });
         return;
       }
-      const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate) })) : undefined;
+      const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate), rateUnit: r.rateUnit !== r.unit ? r.rateUnit : undefined })) : undefined;
       const row = {
         partyType: type,
         partyId: v.partyId,
         projectId: v.projectId,
         kind: v.kind,
         date: v.date,
-        amount: lineItems ? Math.round(lineItems.reduce((t, i) => t + i.quantity * i.rate, 0) * 100) / 100 : parseAmount(v.amount),
+        amount: lineItems ? Math.round(lineItems.reduce((t, i) => t + itemAmount(i), 0) * 100) / 100 : parseAmount(v.amount),
         description: v.description.trim() || (v.kind === "PAYMENT" && !lineItems ? "Payment" : ""),
         items: lineItems,
         billNo: isVendor ? v.billNo.trim() || undefined : undefined,

@@ -1,3 +1,4 @@
+import { itemAmount } from "./format";
 // Data for the Stage 1 frontend: an empty start, or deterministic sample data
 // (same output every time) that can be loaded from Settings.
 
@@ -175,7 +176,7 @@ export function createMockData(): DataState {
       const progress = mi / plannedMonths;
       let spent = 0;
       const bill = (type: PartyType, partyId: string, description: string, amount: number, items?: BillItem[]) => {
-        const a = items ? items.reduce((t, it) => t + it.quantity * it.rate, 0) : round(amount);
+        const a = items ? items.reduce((t, it) => t + itemAmount(it), 0) : round(amount);
         if (type === "VENDOR") {
           // Vendors: one simple payment entry with what was bought.
           const mt = method();
@@ -196,7 +197,8 @@ export function createMockData(): DataState {
         const items: BillItem[] = chosen.map(([name, size, unit, rate, q]) => {
           const raw = q * scale;
           const quantity = unit === "Ton" ? Math.max(0.5, Math.round(raw * 2) / 2) : unit === "Set" || unit === "Lot" ? Math.max(1, Math.round(raw)) : Math.max(1, Math.round(raw / 10) * 10);
-          return { name, size, unit, rate, quantity };
+          // Steel is bought by the ton but priced per kg.
+          return unit === "Ton" ? { name, size, unit, rate: rate / 1000, rateUnit: "Kg", quantity } : { name, size, unit, rate, quantity };
         });
         bill("VENDOR", vendors[vi].id, "", 0, items);
       });

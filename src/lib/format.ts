@@ -59,6 +59,17 @@ export const UNITS = ["Ton", "Kg", "Bags", "Nos", "Cft", "Sq ft", "Rft", "Trolle
 const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 export const formatQty = (n: number) => qtyFmt.format(n);
 
+/** Rate units a quantity unit can be priced in, with how many rate-units make one quantity-unit. First is the default. */
+export const RATE_UNITS: Record<string, { unit: string; factor: number }[]> = {
+  Ton: [{ unit: "Kg", factor: 1000 }, { unit: "Ton", factor: 1 }],
+};
+export const defaultRateUnit = (unit: string) => RATE_UNITS[unit]?.[0].unit ?? unit;
+const rateFactor = (unit: string, rateUnit?: string) => RATE_UNITS[unit]?.find((r) => r.unit === (rateUnit ?? unit))?.factor ?? 1;
+/** quantity × rate, converting e.g. Ton to Kg when the rate is per Kg. */
+export const itemAmount = (i: { quantity: number; unit: string; rate: number; rateUnit?: string }) => i.quantity * rateFactor(i.unit, i.rateUnit) * i.rate;
+/** Quantity in the rate's unit, e.g. 2 Ton → 2000 (Kg). */
+export const qtyInRateUnit = (i: { quantity: number; unit: string; rateUnit?: string }) => i.quantity * rateFactor(i.unit, i.rateUnit);
+
 /** "Steel 12mm · 2.5 Ton" */
 export const itemLabel = (i: { name: string; size?: string; quantity: number; unit: string }) => `${i.name}${i.size ? ` ${i.size}` : ""} · ${formatQty(i.quantity)} ${i.unit}`;
 

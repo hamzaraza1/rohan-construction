@@ -45,7 +45,7 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 - **Vendors:** simple payment entries only ("what we are paying"), kept separately per site.
   No bills and no balance.
   - A payment can list the material it is for: item, size/grade, quantity, unit and rate, e.g.
-    Steel 12mm · 2.5 Ton × Rs. 265,000. The amount is worked out from the items.
+    Steel 12mm · 2.5 Ton × Rs. 265 per Kg. Items bought in Ton can be priced per Kg (the default) or per Ton. The amount is worked out from the items.
     Leave the items empty for a plain payment such as an advance.
   - "Material received" shows the total of each item per site.
 - **Contractors:** each contractor has a separate ledger per site, with work bills and
@@ -74,7 +74,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (46 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (47 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

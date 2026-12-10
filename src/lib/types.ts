@@ -55,6 +55,8 @@ export interface BillItem {
   quantity: number;
   unit: string;
   rate: number;
+  /** Unit the rate is quoted in when it differs from `unit`, e.g. steel bought in Ton, rate per Kg. */
+  rateUnit?: string;
 }
 
 /** One line in a vendor's or contractor's ledger for one site. */

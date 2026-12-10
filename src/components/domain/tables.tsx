@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind } from "@/lib/calculations";
-import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
 import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
@@ -185,7 +185,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
                   <span className="font-medium">{it.name}</span>
                   {it.size && <span className="text-slate-600"> {it.size}</span>}
                   <span className="text-slate-600"> · {formatQty(it.quantity)} {it.unit}</span>
-                  <span className="text-xs text-slate-500"> × {money(it.rate)}</span>
+                  <span className="text-xs text-slate-500"> × {money(it.rate)}/{it.rateUnit ?? it.unit}</span>
                 </li>
               ))}
             </ul>
@@ -496,15 +496,17 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
   const { data } = useStore();
   const lookup = useLookup();
   const rows = useMemo(() => {
-    const map = new Map<string, { key: string; name: string; size?: string; unit: string; quantity: number; amount: number; bills: number; vendors: Set<string> }>();
+    const map = new Map<string, { key: string; name: string; size?: string; unit: string; quantity: number; amount: number; rateQty: number; rateUnit: string; bills: number; vendors: Set<string> }>();
     for (const e of data.ledger) {
       if (e.partyType !== "VENDOR" || !e.items) continue;
       if ((partyId && e.partyId !== partyId) || (projectId && e.projectId !== projectId)) continue;
       for (const it of e.items) {
         const key = `${it.name.toLowerCase()}|${(it.size ?? "").toLowerCase()}|${it.unit}`;
-        const row = map.get(key) ?? { key, name: it.name, size: it.size, unit: it.unit, quantity: 0, amount: 0, bills: 0, vendors: new Set<string>() };
+        const row = map.get(key) ?? { key, name: it.name, size: it.size, unit: it.unit, quantity: 0, amount: 0, rateQty: 0, rateUnit: it.unit, bills: 0, vendors: new Set<string>() };
         row.quantity += it.quantity;
-        row.amount += it.quantity * it.rate;
+        row.amount += itemAmount(it);
+        row.rateQty += qtyInRateUnit(it);
+        row.rateUnit = it.rateUnit ?? it.unit;
         row.bills += 1;
         row.vendors.add(e.partyId);
         map.set(key, row);
@@ -517,7 +519,7 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
     { key: "name", header: "Item", sortValue: (r) => r.name, render: (r) => <span className="font-medium text-slate-900">{r.name}{r.size && <span className="block text-xs font-normal text-slate-500">{r.size}</span>}</span> },
     ...(partyId ? [] : [{ key: "vendors", header: "Vendors", render: (r: R) => <span className="text-slate-600">{[...r.vendors].map((v) => lookup.vendor.get(v)?.name).join(", ")}</span> }]),
     { key: "qty", header: "Total received", align: "right", sortValue: (r) => r.quantity, render: (r) => <span className="font-semibold">{formatQty(r.quantity)} {r.unit}</span> },
-    { key: "rate", header: "Avg. rate", align: "right", render: (r) => money(r.quantity ? r.amount / r.quantity : 0) },
+    { key: "rate", header: "Avg. rate", align: "right", render: (r) => <span className="whitespace-nowrap">{money(r.rateQty ? r.amount / r.rateQty : 0)}/{r.rateUnit}</span> },
     { key: "amount", header: "Amount", align: "right", sortValue: (r) => r.amount, render: (r) => money(r.amount) },
     { key: "bills", header: "Entries", align: "center", render: (r) => r.bills },
   ];

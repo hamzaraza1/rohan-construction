@@ -89,8 +89,9 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.fill("#item-size-1", "12mm");
   await page.fill("#item-qty-1", "0.5");
   await page.selectOption("#item-unit-1", "Ton");
-  await page.fill("#item-rate-1", "150000");
-  check("amount = sum of qty x rate, no manual amount box", (await visible(dialog().getByText("Rs. 300,000").first())) && (await page.locator("#amount").count()) === 0);
+  check("steel in Ton is priced per Kg by default", (await page.inputValue("#item-rate-unit-1")) === "Kg");
+  await page.fill("#item-rate-1", "300");
+  check("amount = sum of qty x rate (0.5 Ton = 500 Kg × 300), no manual amount box", (await visible(dialog().getByText("Rs. 375,000").first())) && (await page.locator("#amount").count()) === 0);
   await page.fill("#billNo", "CH-4471");
   await save("Save");
   check("vendor payment: closes after save", await closed());
@@ -99,7 +100,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.getByText("Al-Madina Cement Store").first().click();
   await page.waitForURL(/\/vendors\/v2\?site=n/);
   check("opens vendor payments for this site", await visible(page.getByText("Payments: Test Garden Town House")));
-  check("ledger shows item details", (await visible(page.getByText("12mm"))) && (await visible(page.getByText(/Bill # CH-4471/))));
+  check("ledger shows item details", (await visible(page.getByText("12mm"))) && (await visible(page.getByText(/Rs\. 300\/Kg/))) && (await visible(page.getByText(/Bill # CH-4471/))));
   check("no balance column for vendor", (await page.getByRole("columnheader", { name: "Balance" }).count()) === 0);
   check("material received summary", await visible(page.getByRole("cell", { name: "150 Bags" })));
   check("vendor page has no Add bill button", (await page.getByRole("button", { name: "Add bill" }).count()) === 0);
@@ -108,7 +109,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.fill("#description", "Advance");
   await save("Save");
   await closed();
-  check("plain payment (no items) adds to total paid", await visible(page.getByText("Total paid Rs. 350,000")));
+  check("plain payment (no items) adds to total paid", await visible(page.getByText("Total paid Rs. 425,000")));
   check("other sites shown as separate chips", (await page.getByRole("button", { pressed: false }).filter({ hasText: "RC-" }).count()) > 2);
 
   // 5. Contractor: add with validation, separate ledger, delete
