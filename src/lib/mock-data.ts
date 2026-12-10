@@ -180,8 +180,12 @@ export function createMockData(): DataState {
         if (type === "VENDOR") {
           // Vendors: one simple payment entry with what was bought.
           const mt = method();
-          ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 26), kind: "PAYMENT", amount: a, description, items, billNo: `${Math.floor(between(1000, 9999))}`, method: mt, reference: ref(mt) });
-          spent += a;
+          const date = dayIn(y, m, 2, 26);
+          const billNo = `${Math.floor(between(1000, 9999))}`;
+          // Recent material is sometimes still unpaid.
+          const unpaid = date >= "2026-10-15" && Number(billNo) % 3 === 0;
+          ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date, kind: "PAYMENT", amount: a, description, items, billNo, ...(unpaid ? { unpaid: true } : { method: mt, reference: ref(mt) }) });
+          if (!unpaid) spent += a;
           return;
         }
         ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date: dayIn(y, m, 2, 20), kind: "BILL", amount: a, description });

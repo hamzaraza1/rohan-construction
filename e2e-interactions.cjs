@@ -72,7 +72,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("project shows received amount", await visible(page.getByText("Rs. 2,000,000").first()));
 
   // 4. Vendor payment for this site: one simple entry with material details, no balance
-  await page.getByRole("button", { name: "Vendor payment" }).click();
+  await page.getByRole("button", { name: "Vendor entry" }).click();
   check("vendor form has no bill/payment choice", (await dialog().getByText("Payment (we paid)").count()) === 0 && (await dialog().getByText(/payable/).count()) === 0);
   await page.selectOption("#partyId", { label: "Al-Madina Cement Store · Cement" });
   await save("Save");
@@ -99,17 +99,24 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("vendor appears on project's vendor tab", await visible(page.getByText("Al-Madina Cement Store")));
   await page.getByText("Al-Madina Cement Store").first().click();
   await page.waitForURL(/\/vendors\/v2\?site=n/);
-  check("opens vendor payments for this site", await visible(page.getByText("Payments: Test Garden Town House")));
+  check("opens vendor payments for this site", await visible(page.getByText("Entries: Test Garden Town House")));
   check("ledger shows item details", (await visible(page.getByText("12mm"))) && (await visible(page.getByText(/Rs\. 300\/Kg/))) && (await visible(page.getByText(/Bill # CH-4471/))));
   check("no balance column for vendor", (await page.getByRole("columnheader", { name: "Balance" }).count()) === 0);
   check("material received summary", await visible(page.getByRole("cell", { name: "150 Bags" })));
   check("vendor page has no Add bill button", (await page.getByRole("button", { name: "Add bill" }).count()) === 0);
-  await page.getByRole("button", { name: "Add payment" }).click();
+  await page.getByRole("button", { name: "Add entry" }).click();
   await page.fill("#amount", "50000");
   await page.fill("#description", "Advance");
   await save("Save");
   await closed();
-  check("plain payment (no items) adds to total paid", await visible(page.getByText("Total paid Rs. 425,000")));
+  check("plain payment (no items) adds to total paid", await visible(page.getByText("Paid Rs. 425,000 · Unpaid Rs. 0")));
+  await page.getByRole("button", { name: "Add entry" }).click();
+  await page.selectOption("#status", "UNPAID");
+  check("unpaid hides 'Paid by'", (await dialog().getByText("Paid by").count()) === 0);
+  await page.fill("#amount", "60000");
+  await save("Save");
+  await closed();
+  check("unpaid entry shown separately, not in paid", (await visible(page.getByText("Paid Rs. 425,000 · Unpaid Rs. 60,000"))) && (await visible(page.getByText("Unpaid", { exact: true }).first())));
   check("other sites shown as separate chips", (await page.getByRole("button", { pressed: false }).filter({ hasText: "RC-" }).count()) > 2);
 
   // 5. Contractor: add with validation, separate ledger, delete
@@ -188,7 +195,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.goto(BASE + "/reports?tab=vendors");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Excel" }).click()]);
   const csv = require("fs").readFileSync(await dl.path(), "utf8");
-  check("vendor payments report exports CSV", csv.includes("Vendor,Site,Payments,Total paid") && csv.includes("Test Garden Town House"));
+  check("vendor payments report exports CSV", csv.includes("Vendor,Site,Entries,Paid,Unpaid") && csv.includes("Test Garden Town House"));
 
   // 10. Persistence and search
   await page.goto(projectUrl);

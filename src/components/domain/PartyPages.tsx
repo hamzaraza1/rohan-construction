@@ -4,7 +4,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useMemo, useState } from "react";
 import { Banknote, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
-import { accounts, partyTotals, sum } from "@/lib/calculations";
+import { accounts, isPaidOut, partyTotals, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
 import { todayIso } from "@/lib/dates";
 import type { EntryKind, Party, PartyType } from "@/lib/types";
@@ -42,7 +42,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
   const all = useMemo(() => accounts(data, { partyType: type }), [data, type]);
   const isVendor = type === "VENDOR";
   const month = todayIso().slice(0, 7);
-  const paidThisMonth = sum(data.ledger.filter((e) => e.partyType === type && e.kind === "PAYMENT" && e.date.startsWith(month)), (e) => e.amount);
+  const paidThisMonth = sum(data.ledger.filter((e) => e.partyType === type && isPaidOut(e) && e.date.startsWith(month)), (e) => e.amount);
   type R = (typeof rows)[number];
 
   const columns: Column<R>[] = [
@@ -61,8 +61,9 @@ export function PartyListPage({ type }: { type: PartyType }) {
     { key: "sites", header: "Sites", align: "center", sortValue: (r) => r.t.sites, render: (r) => r.t.sites },
     ...(isVendor
       ? [
-          { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.t.paid, render: (r: R) => <span className="font-semibold">{formatMoney(r.t.paid)}</span> },
-          { key: "last", header: "Last payment", sortValue: (r: R) => r.t.lastDate ?? "", render: (r: R) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.t.lastDate)}</span> },
+          { key: "paid", header: "Paid", align: "right" as const, sortValue: (r: R) => r.t.paid, render: (r: R) => <span className="font-semibold">{formatMoney(r.t.paid)}</span> },
+          { key: "unpaid", header: "Unpaid", align: "right" as const, sortValue: (r: R) => r.t.unpaid, render: (r: R) => (r.t.unpaid ? <span className="font-semibold text-amber-700">{formatMoney(r.t.unpaid)}</span> : <span className="text-slate-400">{formatMoney(0)}</span>) },
+          { key: "last", header: "Last entry", sortValue: (r: R) => r.t.lastDate ?? "", render: (r: R) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.t.lastDate)}</span> },
         ]
       : [
     { key: "billed", header: "Total bills", align: "right" as const, sortValue: (r: R) => r.t.billed, render: (r: R) => formatMoney(r.t.billed) },
@@ -102,7 +103,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         actions={
           <>
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
-            <Button variant="secondary" onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> Add payment</Button>
+            <Button variant="secondary" onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
             <Button onClick={() => setForm({})}><Plus className="size-4" /> Add {L.one.toLowerCase()}</Button>
           </>
         }
@@ -112,8 +113,8 @@ export function PartyListPage({ type }: { type: PartyType }) {
         {isVendor ? (
           <>
             <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} hint="All vendors, all sites" />
+            <StatCard label="Unpaid" value={formatMoney(sum(all, (a) => a.unpaid))} hint="Material not paid yet" tone={sum(all, (a) => a.unpaid) > 0 ? "warning" : undefined} />
             <StatCard label="Paid this month" value={formatMoney(paidThisMonth)} />
-            <StatCard label="Payments" value={sum(all, (a) => a.entries)} hint="Entries so far" />
           </>
         ) : (
           <>
@@ -135,7 +136,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
             onRowClick={(r) => router.push(`${L.path}/${r.id}`)}
             searchText={(r) => `${r.name} ${r.phone} ${r.work}`}
             searchPlaceholder="Search name, phone, work…"
-            initialSort={{ key: isVendor ? "paid" : "payable", dir: "desc" }}
+            initialSort={{ key: isVendor ? "unpaid" : "payable", dir: "desc" }}
             toolbar={
               <FilterSelect label="Status" value={status} onChange={setStatus}>
                 <option value="active">Active</option>
@@ -198,7 +199,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
         actions={
           <>
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
-            <Button onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> Add payment</Button>
+            <Button onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
             <Button variant="secondary" onClick={() => setForm(true)} aria-label={`Edit ${L.one.toLowerCase()}`}><Pencil className="size-4" /></Button>
             <Button variant="secondary" onClick={() => (t.entries > 0 ? toast("This name has ledger entries. Mark it inactive instead.", "info") : setConfirm(true))} aria-label={`Delete ${L.one.toLowerCase()}`}><Trash2 className="size-4" /></Button>
           </>
@@ -210,8 +211,8 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
         {isVendor ? (
           <>
             <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
-            <StatCard label="Payments" value={t.entries} hint="Entries so far" />
-            <StatCard label="Last payment" value={formatDate(t.lastDate)} />
+            <StatCard label="Unpaid" value={formatMoney(t.unpaid)} hint="Material not paid yet" tone={t.unpaid > 0 ? "warning" : undefined} />
+            <StatCard label="Last entry" value={formatDate(t.lastDate)} hint={`${t.entries} entries`} />
           </>
         ) : (
           <>
@@ -224,18 +225,18 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
 
       <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">{isVendor ? "Choose a site" : "Choose a site ledger"}</h2>
       <div className="no-print flex gap-3 overflow-x-auto pb-2">
-        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} paidOnly={isVendor} />
+        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} unpaid={isVendor ? t.unpaid : undefined} />
         {sites.map((s) => (
-          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} paidOnly={isVendor} />
+          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} unpaid={isVendor ? s.unpaid : undefined} />
         ))}
       </div>
 
       <Card className="mt-3">
         <CardHeader
-          title={isVendor ? (project ? `Payments: ${project.name}` : "All payments, every site") : project ? `Ledger: ${project.name}` : "All entries, every site"}
+          title={isVendor ? (project ? `Entries: ${project.name}` : "All entries, every site") : project ? `Ledger: ${project.name}` : "All entries, every site"}
           description={
             isVendor ? (
-              `Total paid ${formatMoney(selected ? selected.paid : t.paid)}`
+              `Paid ${formatMoney(selected ? selected.paid : t.paid)} · Unpaid ${formatMoney(selected ? selected.unpaid : t.unpaid)}`
             ) : selected ? (
               <>Bills {formatMoney(selected.billed)} · Paid {formatMoney(selected.paid)} · Balance <BalanceText value={selected.balance} /></>
             ) : (
@@ -270,7 +271,8 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   );
 }
 
-function SiteChip({ active, onClick, title, sub, value, paidOnly }: { active: boolean; onClick: () => void; title: string; sub: string; value: number; paidOnly?: boolean }) {
+function SiteChip({ active, onClick, title, sub, value, unpaid }: { active: boolean; onClick: () => void; title: string; sub: string; value: number; unpaid?: number }) {
+  const paidOnly = unpaid !== undefined;
   return (
     <button
       type="button"
@@ -280,7 +282,7 @@ function SiteChip({ active, onClick, title, sub, value, paidOnly }: { active: bo
     >
       <span className="block truncate text-sm font-medium text-slate-900">{title}</span>
       <span className="block text-xs text-slate-500">{sub}</span>
-      <span className="tabular mt-1 block text-sm">{paidOnly ? <span className="font-semibold text-slate-900">{formatMoney(value)} <span className="font-normal text-slate-500">paid</span></span> : <BalanceText value={value} />}</span>
+      <span className="tabular mt-1 block text-sm">{paidOnly ? <span className="font-semibold text-slate-900">{formatMoney(value)} <span className="font-normal text-slate-500">paid</span>{unpaid ? <span className="block text-xs font-medium text-amber-700">{formatMoney(unpaid)} unpaid</span> : null}</span> : <BalanceText value={value} />}</span>
     </button>
   );
 }

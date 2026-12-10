@@ -165,8 +165,8 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
 
   const rows = useMemo(() => {
     const es = data.ledger.filter((e) => e.partyType === type && (!partyId || e.partyId === partyId) && (!projectId || e.projectId === projectId));
-    return withRunningBalance(es).filter((e) => (!kind || e.kind === kind) && inRange(e.date, range));
-  }, [data.ledger, type, partyId, projectId, kind, range]);
+    return withRunningBalance(es).filter((e) => (!kind || (isVendor ? (kind === "UNPAID") === Boolean(e.unpaid) : e.kind === kind)) && inRange(e.date, range));
+  }, [data.ledger, type, partyId, projectId, kind, range, isVendor]);
   type R = (typeof rows)[number];
 
   const columns: Column<R>[] = [
@@ -199,8 +199,8 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
     },
     ...(isVendor
       ? [
-          { key: "method", header: "Paid by", render: (r: R) => <span className="whitespace-nowrap text-slate-600">{r.method ? PAYMENT_METHOD_LABELS[r.method] : "—"}{r.reference && <span className="block text-xs text-slate-500">{r.reference}</span>}</span> },
-          { key: "paid", header: "Amount paid", align: "right" as const, render: (r: R) => <span className="font-semibold text-slate-900">{money(r.amount)}</span> },
+          { key: "status", header: "Status", render: (r: R) => (r.unpaid ? <Badge tone="amber">Unpaid</Badge> : <span className="whitespace-nowrap"><Badge tone="green">Paid</Badge>{r.method && <span className="mt-0.5 block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}</span>) },
+          { key: "paid", header: "Amount", align: "right" as const, render: (r: R) => <span className={cn("font-semibold", r.unpaid ? "text-amber-700" : "text-slate-900")}>{money(r.amount)}</span> },
         ]
       : [
           { key: "bill", header: "Bill", align: "right" as const, render: (r: R) => (r.kind === "BILL" ? money(r.amount) : <span className="text-slate-300">—</span>) },
@@ -224,7 +224,13 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
         emptyDescription={isVendor ? "Add a payment to this vendor to start." : `Add a ${L.billLabel.toLowerCase()} or a payment to start this ledger.`}
         toolbar={
           <>
-            {!isVendor && (
+            {isVendor ? (
+              <FilterSelect label="Status" value={kind} onChange={setKind}>
+                <option value="">Paid & unpaid</option>
+                <option value="PAID">Paid only</option>
+                <option value="UNPAID">Unpaid only</option>
+              </FilterSelect>
+            ) : (
               <FilterSelect label="Entry type" value={kind} onChange={setKind}>
                 <option value="">Bills & payments</option>
                 <option value="BILL">Bills only</option>
@@ -236,15 +242,24 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
         }
         footer={(rs) => {
           const billed = sum(rs.filter((r) => r.kind === "BILL"), (r) => r.amount);
-          const paid = sum(rs.filter((r) => r.kind === "PAYMENT"), (r) => r.amount);
-          if (isVendor)
+          const paid = sum(rs.filter((r) => r.kind === "PAYMENT" && !r.unpaid), (r) => r.amount);
+          if (isVendor) {
+            const unpaid = sum(rs.filter((r) => r.unpaid), (r) => r.amount);
             return (
-              <tr>
-                <td className="px-4 py-3" colSpan={lead}>Total paid ({rs.length})</td>
-                <td className="tabular px-4 py-3 text-right">{money(paid)}</td>
-                <td />
-              </tr>
+              <>
+                <tr>
+                  <td className="px-4 py-3" colSpan={lead}>Paid</td>
+                  <td className="tabular px-4 py-3 text-right">{money(paid)}</td>
+                  <td />
+                </tr>
+                <tr>
+                  <td className="px-4 py-3" colSpan={lead}>Unpaid</td>
+                  <td className="tabular px-4 py-3 text-right text-amber-700">{money(unpaid)}</td>
+                  <td />
+                </tr>
+              </>
             );
+          }
           return (
             <tr>
               <td className="px-4 py-3" colSpan={lead}>Total</td>
@@ -276,8 +291,9 @@ export function AccountsTable({ type, partyId, projectId, onSelect }: { type: Pa
     ...(projectId ? [] : [{ key: "project", header: "Site", sortValue: (r: R) => lookup.project.get(r.projectId)?.name ?? "", render: (r: R) => <span className="font-medium text-slate-800">{lookup.project.get(r.projectId)?.name}<span className="block text-xs font-normal text-slate-500">{lookup.project.get(r.projectId)?.code}</span></span> }]),
     ...(isVendor
       ? [
-          { key: "entries", header: "Payments", align: "right" as const, sortValue: (r: R) => r.entries, render: (r: R) => r.entries },
-          { key: "paid", header: "Total paid", align: "right" as const, sortValue: (r: R) => r.paid, render: (r: R) => <span className="font-semibold">{money(r.paid)}</span> },
+          { key: "entries", header: "Entries", align: "right" as const, sortValue: (r: R) => r.entries, render: (r: R) => r.entries },
+          { key: "paid", header: "Paid", align: "right" as const, sortValue: (r: R) => r.paid, render: (r: R) => <span className="font-semibold">{money(r.paid)}</span> },
+          { key: "unpaid", header: "Unpaid", align: "right" as const, sortValue: (r: R) => r.unpaid, render: (r: R) => (r.unpaid ? <span className="font-semibold text-amber-700">{money(r.unpaid)}</span> : <span className="text-slate-400">{money(0)}</span>) },
         ]
       : [
           { key: "billed", header: "Total bills", align: "right" as const, sortValue: (r: R) => r.billed, render: (r: R) => money(r.billed) },
@@ -297,9 +313,10 @@ export function AccountsTable({ type, partyId, projectId, onSelect }: { type: Pa
       emptyTitle={`No ${L.one.toLowerCase()} ledgers yet`}
       footer={(rs) => isVendor ? (
         <tr>
-          <td className="px-4 py-3" colSpan={columns.length - 3}>Total</td>
+          <td className="px-4 py-3" colSpan={columns.length - 4}>Total</td>
           <td className="tabular px-4 py-3 text-right">{sum(rs, (r) => r.entries)}</td>
           <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.paid))}</td>
+          <td className="tabular px-4 py-3 text-right text-amber-700">{money(sum(rs, (r) => r.unpaid))}</td>
           <td />
         </tr>
       ) : (

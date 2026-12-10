@@ -73,6 +73,8 @@ export interface LedgerEntry {
   items?: BillItem[];
   /** Vendor's bill / challan number. */
   billNo?: string;
+  /** Vendor entries only: material taken but not paid yet. Not counted as cash out until marked paid. */
+  unpaid?: boolean;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;

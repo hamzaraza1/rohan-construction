@@ -42,8 +42,8 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 - **Projects:** one contract type only (**With Material**). Cards and table view. Project page tabs:
   overview, client payments, vendors, contractors, site expenses, withdrawals, cash book.
 - **Client payments:** cash, bank transfer, cheque.
-- **Vendors:** simple payment entries only ("what we are paying"), kept separately per site.
-  No bills and no balance.
+- **Vendors:** one simple entry per purchase, kept separately per site, with a
+  **Paid / Unpaid** dropdown. Unpaid entries are not counted as expenses until changed to Paid.
   - A payment can list the material it is for: item, size/grade, quantity, unit and rate, e.g.
     Steel 12mm · 2.5 Ton × Rs. 265 per Kg. Items bought in Ton can be priced per Kg (the default) or per Ton. The amount is worked out from the items.
     Leave the items empty for a plain payment such as an advance.
@@ -58,7 +58,7 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 
 ## Money rules
 
-- **Contractor ledger balance** (per contractor, per site) = bills − payments. Vendors have no balance.
+- **Contractor ledger balance** (per contractor, per site) = bills − payments. Vendors have no running balance, only paid and unpaid totals.
   Positive = we owe them. Negative = advance with them.
 - **Total expenses** = vendor payments + contractor payments + site expenses.
 - **Cash in hand** = client payments − total expenses − partner withdrawals.
@@ -74,7 +74,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (47 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (49 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

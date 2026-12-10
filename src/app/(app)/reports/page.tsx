@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 const REPORTS = [
   { value: "projects", label: "Project-wise", icon: Building2, description: "Hisaab of every project" },
   { value: "cashbook", label: "Cash book", icon: BookOpen, description: "Every rupee in and out" },
-  { value: "vendors", label: "Vendor payments", icon: Truck, description: "Total paid to each vendor on each site" },
+  { value: "vendors", label: "Vendor payments", icon: Truck, description: "Paid and unpaid per vendor per site" },
   { value: "contractors", label: "Contractor ledgers", icon: HardHat, description: "Bills, payments and balance per contractor per site" },
   { value: "payments", label: "Client payments", icon: Wallet, description: "Money received from clients" },
   { value: "expenses", label: "Site expenses", icon: Receipt, description: "Site expenses by category and project" },
@@ -62,7 +62,7 @@ function Reports() {
       return {
         rows,
         cards: (type === "VENDOR"
-          ? [["Total paid", sum(rows, (r) => r.paid)]]
+          ? [["Paid", sum(rows, (r) => r.paid)], ["Unpaid", sum(rows, (r) => r.unpaid)]]
           : [["Total bills", sum(rows, (r) => r.billed)], ["Total paid", sum(rows, (r) => r.paid)], ["Payable", sum(rows.filter((r) => r.balance > 0), (r) => r.balance)], ["Advance with them", -sum(rows.filter((r) => r.balance < 0), (r) => r.balance)]]) as [string, number][],
         extraFilter: (
           <FilterSelect label={type === "VENDOR" ? "Vendor" : "Contractor"} value={extra} onChange={setExtra}>
@@ -74,13 +74,13 @@ function Reports() {
           { header: type === "VENDOR" ? "Vendor" : "Contractor", value: (r: R) => parties.get(r.partyId)?.name, render: (r: R) => <span className="font-medium text-slate-900">{parties.get(r.partyId)?.name}<span className="block text-xs font-normal text-slate-500">{parties.get(r.partyId)?.work}</span></span> },
           { header: "Site", value: (r: R) => pName(r.projectId) },
           ...(type === "VENDOR"
-            ? [{ header: "Payments", value: (r: R) => r.entries, align: "right" as const }, money<R>("Total paid", (r) => r.paid, rows)]
+            ? [{ header: "Entries", value: (r: R) => r.entries, align: "right" as const }, money<R>("Paid", (r) => r.paid, rows), money<R>("Unpaid", (r) => r.unpaid, rows, { className: (r) => (r.unpaid ? "font-semibold text-amber-700" : "text-slate-400") })]
             : [
                 money<R>("Bills", (r) => r.billed, rows),
                 money<R>("Paid", (r) => r.paid, rows),
                 money<R>("Balance", (r) => r.balance, rows, { className: (r) => (r.balance > 0 ? "font-semibold text-amber-700" : r.balance < 0 ? "font-semibold text-blue-700" : "text-slate-400") }),
               ]),
-          { header: type === "VENDOR" ? "Last payment" : "Last entry", value: (r: R) => formatDate(r.lastDate), render: (r: R) => <span className="whitespace-nowrap">{formatDate(r.lastDate)}</span> },
+          { header: "Last entry", value: (r: R) => formatDate(r.lastDate), render: (r: R) => <span className="whitespace-nowrap">{formatDate(r.lastDate)}</span> },
         ] as ReportColumn<R>[],
       };
     };
@@ -104,6 +104,7 @@ function Reports() {
             money<R>("Received", (r) => r.f.received, rows),
             money<R>("To receive", (r) => r.f.clientDue, rows),
             money<R>("Vendor payments", (r) => r.f.vendorPaid, rows),
+            money<R>("Vendors unpaid", (r) => r.f.vendorUnpaid, rows),
             money<R>("Contractor payments", (r) => r.f.contractorPaid, rows),
             money<R>("Site expenses", (r) => r.f.siteExpenses, rows),
             money<R>("Total expenses", (r) => r.f.totalExpenses, rows),

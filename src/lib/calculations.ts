@@ -1,6 +1,7 @@
 // Every money formula in the app lives here, so the rules are easy to check.
 //
-//   Vendors: simple payment entries (with material details). No balance.
+//   Vendors: simple entries (with material details), each marked Paid or Unpaid.
+//     Only paid entries are cash out; unpaid ones are shown as "unpaid" until marked paid.
 //   Contractor ledger balance (per contractor, per site) = bills − payments
 //     positive = we still owe them, negative = advance sitting with them
 //   Total expenses = vendor payments + contractor payments + site expenses
@@ -12,19 +13,25 @@ import { itemLabel } from "./format";
 
 export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
 
+/** Money actually paid out (a payment not marked unpaid). */
+export const isPaidOut = (e: LedgerEntry) => e.kind === "PAYMENT" && !e.unpaid;
+
 export interface Balance {
   billed: number;
   paid: number;
   /** billed − paid. Positive: payable. Negative: advance with them. */
   balance: number;
+  /** Vendor entries marked unpaid. */
+  unpaid: number;
   entries: number;
   lastDate?: string;
 }
 
 export function balanceOf(entries: LedgerEntry[]): Balance {
   const billed = sum(entries.filter((e) => e.kind === "BILL"), (e) => e.amount);
-  const paid = sum(entries.filter((e) => e.kind === "PAYMENT"), (e) => e.amount);
-  return { billed, paid, balance: billed - paid, entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
+  const paid = sum(entries.filter(isPaidOut), (e) => e.amount);
+  const unpaid = sum(entries.filter((e) => e.unpaid), (e) => e.amount);
+  return { billed, paid, balance: billed - paid, unpaid, entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
 }
 
 /** One ledger per party per site. */
@@ -71,6 +78,8 @@ export interface Financials {
   /** Contract amount not yet received from the client. */
   clientDue: number;
   vendorPaid: number;
+  /** Vendor material not paid yet. */
+  vendorUnpaid: number;
   contractorPaid: number;
   siteExpenses: number;
   totalExpenses: number;
@@ -85,7 +94,7 @@ export interface Financials {
 export function financials(data: DataState, projectId?: string): Financials {
   const on = <T extends { projectId: string }>(rows: T[]) => (projectId ? rows.filter((r) => r.projectId === projectId) : rows);
   const ledger = on(data.ledger);
-  const paid = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && e.kind === "PAYMENT"), (e) => e.amount);
+  const paid = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && isPaidOut(e)), (e) => e.amount);
   const billed = (t: PartyType) => sum(ledger.filter((e) => e.partyType === t && e.kind === "BILL"), (e) => e.amount);
   const contractAmount = sum(projectId ? data.projects.filter((p) => p.id === projectId) : data.projects, (p) => p.contractAmount);
   const received = sum(on(data.clientPayments), (c) => c.amount);
@@ -100,6 +109,7 @@ export function financials(data: DataState, projectId?: string): Financials {
     received,
     clientDue: Math.max(0, contractAmount - received),
     vendorPaid,
+    vendorUnpaid: sum(ledger.filter((e) => e.partyType === "VENDOR" && e.unpaid), (e) => e.amount),
     contractorPaid,
     siteExpenses,
     totalExpenses,
@@ -144,7 +154,7 @@ export function cashBook(data: DataState, projectId?: string): CashRow[] {
   const rows: CashRow[] = [
     ...on(data.clientPayments).map((c) => ({ id: c.id, date: c.date, kind: "CLIENT" as const, projectId: c.projectId, party: project.get(c.projectId)?.clientName ?? "Client", description: c.note || "Payment received", inflow: c.amount, outflow: 0 })),
     ...on(data.ledger)
-      .filter((e) => e.kind === "PAYMENT")
+      .filter(isPaidOut)
       .map((e) => ({
         id: e.id,
         date: e.date,
