@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf, vendorStatus } from "@/lib/calculations";
-import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { EXPENSE_CATEGORIES, MARKET_PURCHASE } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
@@ -510,23 +510,48 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
 
 type ExpF = { projectId: string; date: string; category: string; description: string; amount: string; method: PaymentMethod; paidTo: string };
 
-export function ExpenseForm({ expense, projectId, onClose }: { expense?: Expense; projectId?: string; onClose: () => void }) {
-  const { add, update } = useStore();
+export function ExpenseForm({ expense, projectId, category, onClose }: { expense?: Expense; projectId?: string; category?: string; onClose: () => void }) {
+  const { data, add, update } = useStore();
   const toast = useToast();
   const [receipt, setReceipt] = useState<AttachmentInfo | undefined>(expense?.receipt);
-  const { values, set, bind, errors, handleSubmit } = useForm<ExpF>(
-    { projectId: expense?.projectId ?? projectId ?? "", date: expense?.date ?? today(), category: expense?.category ?? "", description: expense?.description ?? "", amount: amountText(expense?.amount), method: expense?.method ?? "CASH", paidTo: expense?.paidTo ?? "" },
-    (v) => clean({ projectId: required(v.projectId, "Project"), date: checkDate(v.date), category: required(v.category, "Category"), description: required(v.description, "Description"), amount: checkAmount(v.amount) }) as Errors<ExpF>,
+  const [items, setItems] = useState<ItemRow[]>(() =>
+    expense?.items?.length ? expense.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate), rateUnit: it.rateUnit ?? it.unit })) : [{ ...blankItem(), unit: "Nos", rateUnit: "Nos" }],
   );
-  const submit = handleSubmit((v) => {
-    const row = { projectId: v.projectId, date: v.date, category: v.category, description: v.description.trim(), amount: parseAmount(v.amount), method: v.method, paidTo: v.paidTo.trim() || undefined, receipt };
-    if (expense) update("expenses", expense.id, row);
-    else add("expenses", row);
-    toast(expense ? "Expense updated" : "Expense added");
-    onClose();
-  });
+  const [tried, setTried] = useState(false);
+  const filled = items.filter((r) => !isBlank(r));
+  const suggestions = useMemo(() => [...new Set(data.expenses.flatMap((e) => e.items?.map((i) => i.name) ?? []))].sort(), [data.expenses]);
+  const { values, set, bind, errors, handleSubmit } = useForm<ExpF>(
+    { projectId: expense?.projectId ?? projectId ?? "", date: expense?.date ?? today(), category: expense?.category ?? category ?? "", description: expense?.description ?? "", amount: amountText(expense?.amount), method: expense?.method ?? "CASH", paidTo: expense?.paidTo ?? "" },
+    (v) => {
+      const market = v.category === MARKET_PURCHASE && items.some((r) => !isBlank(r));
+      return clean({ projectId: required(v.projectId, "Project"), date: checkDate(v.date), category: required(v.category, "Category"), description: v.category === MARKET_PURCHASE ? undefined : required(v.description, "Description"), amount: market ? undefined : checkAmount(v.amount) }) as Errors<ExpF>;
+    },
+  );
+  const isMarket = values.category === MARKET_PURCHASE;
+  const hasItems = isMarket && filled.length > 0;
+  const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
+  const submit = (ev: FormEvent) => {
+    setTried(true);
+    const itemsOk = !hasItems || filled.every((r) => Object.keys(checkItem(r)).length === 0);
+    handleSubmit((v) => {
+      if (!itemsOk) return;
+      const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate), rateUnit: r.rateUnit !== r.unit ? r.rateUnit : undefined })) : undefined;
+      const amount = lineItems ? Math.round(lineItems.reduce((t, i) => t + itemAmount(i), 0) * 100) / 100 : parseAmount(v.amount);
+      const row = { projectId: v.projectId, date: v.date, category: v.category, description: v.description.trim(), amount, items: lineItems, method: v.method, paidTo: v.paidTo.trim() || undefined, receipt };
+      if (expense) update("expenses", expense.id, row);
+      else add("expenses", row);
+      toast(isMarket ? (expense ? "Market purchase updated" : "Market purchase added") : expense ? "Expense updated" : "Expense added");
+      onClose();
+    })(ev);
+  };
   return (
-    <FormModal title={expense ? "Edit site expense" : "Add site expense"} description="Small site costs that are not part of a vendor or contractor ledger" onClose={onClose} onSubmit={submit}>
+    <FormModal
+      title={isMarket ? (expense ? "Edit market purchase" : "Add market purchase") : expense ? "Edit site expense" : "Add site expense"}
+      description={isMarket ? "Things bought straight from the market for this site, e.g. membrane sheet, charpai, water cooler" : "Small site costs that are not part of a vendor or contractor ledger"}
+      onClose={onClose}
+      onSubmit={submit}
+      size={isMarket ? "lg" : "md"}
+    >
       <Grid>
         <FormField label="Project" htmlFor="projectId" error={errors.projectId} required>
           <ProjectSelect {...bind("projectId")} />
@@ -538,23 +563,50 @@ export function ExpenseForm({ expense, projectId, onClose }: { expense?: Expense
           </Select>
         </FormField>
       </Grid>
-      <FormField label="Description" htmlFor="description" error={errors.description} required>
-        <Input {...bind("description")} placeholder="e.g. Generator diesel" />
-      </FormField>
-      <Grid>
-        <FormField label="Date" htmlFor="date" error={errors.date} required>
-          <Input {...bind("date")} type="date" />
-        </FormField>
-        <FormField label="Amount (Rs.)" htmlFor="amount" error={errors.amount} required>
-          <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
-        </FormField>
-      </Grid>
+      {isMarket ? (
+        <>
+          <FormField label="What was bought" hint="Fill the items and the amount is worked out for you. Or leave them empty and type the amount.">
+            <ItemsEditor rows={items} onChange={setItems} showErrors={tried && hasItems} suggestions={suggestions} />
+          </FormField>
+          <Grid>
+            <FormField label="Date" htmlFor="date" error={errors.date} required>
+              <Input {...bind("date")} type="date" />
+            </FormField>
+            {hasItems ? (
+              <FormField label="Amount">
+                <p className="tabular flex h-10 items-center rounded-lg bg-brand-50 px-3 text-base font-semibold text-slate-900">{formatMoney(itemsTotal)}</p>
+              </FormField>
+            ) : (
+              <FormField label="Amount (Rs.)" htmlFor="amount" error={errors.amount} required>
+                <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
+              </FormField>
+            )}
+          </Grid>
+          <FormField label="Note" htmlFor="description">
+            <Input {...bind("description")} placeholder="Optional" />
+          </FormField>
+        </>
+      ) : (
+        <>
+          <FormField label="Description" htmlFor="description" error={errors.description} required>
+            <Input {...bind("description")} placeholder="e.g. Generator diesel" />
+          </FormField>
+          <Grid>
+            <FormField label="Date" htmlFor="date" error={errors.date} required>
+              <Input {...bind("date")} type="date" />
+            </FormField>
+            <FormField label="Amount (Rs.)" htmlFor="amount" error={errors.amount} required>
+              <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
+            </FormField>
+          </Grid>
+        </>
+      )}
       <Grid>
         <FormField label="Paid by">
           <MethodField value={values.method} onChange={(m) => set("method", m)} allowCheque={false} />
         </FormField>
-        <FormField label="Paid to" htmlFor="paidTo">
-          <Input {...bind("paidTo")} placeholder="Optional" />
+        <FormField label={isMarket ? "Shop / market" : "Paid to"} htmlFor="paidTo">
+          <Input {...bind("paidTo")} placeholder={isMarket ? "Optional, e.g. Shah Alam Market" : "Optional"} />
         </FormField>
       </Grid>
       <FormField label="Receipt">

@@ -355,8 +355,29 @@ export function ExpensesTable({ projectId }: { projectId?: string }) {
   const columns: Column<Expense>[] = [
     dateCol(),
     ...(projectId ? [] : [{ key: "project", header: "Project", sortValue: (r: Expense) => lookup.project.get(r.projectId)?.name ?? "", render: (r: Expense) => <ProjectCell projectId={r.projectId} /> }]),
-    { key: "category", header: "Category", sortValue: (r) => r.category, render: (r) => <Badge tone={r.category === "Miscellaneous" ? "violet" : "slate"}>{r.category}</Badge> },
-    { key: "desc", header: "Description", render: (r) => <span className="block min-w-40">{r.description}{r.paidTo && <span className="block text-xs text-slate-500">Paid to {r.paidTo}</span>}</span> },
+    { key: "category", header: "Category", sortValue: (r) => r.category, render: (r) => <Badge tone={r.category === "Miscellaneous" ? "violet" : r.category === "Market purchase" ? "blue" : "slate"}>{r.category}</Badge> },
+    {
+      key: "desc",
+      header: "Description",
+      render: (r) => (
+        <span className="block min-w-40">
+          {r.items?.length ? (
+            r.items.map((it, i) => (
+              <span key={i} className="block text-slate-800">
+                <span className="font-medium">{it.name}</span>
+                {it.size && <span className="text-slate-600"> {it.size}</span>}
+                <span className="text-slate-600"> · {formatQty(it.quantity)} {it.unit}</span>
+                <span className="text-xs text-slate-500"> × {money(it.rate)}/{it.rateUnit ?? it.unit}</span>
+              </span>
+            ))
+          ) : (
+            r.description
+          )}
+          {r.items?.length && r.description ? <span className="block text-xs text-slate-500">{r.description}</span> : null}
+          {r.paidTo && <span className="block text-xs text-slate-500">{r.items?.length ? "From" : "Paid to"} {r.paidTo}</span>}
+        </span>
+      ),
+    },
     { key: "receipt", header: "Receipt", render: (r) => <AttachmentChip file={r.receipt} /> },
     { key: "amount", header: "Amount", align: "right", sortValue: (r) => r.amount, render: (r) => <span className="font-semibold">{money(r.amount)}</span> },
     { key: "actions", header: <span className="sr-only">Actions</span>, render: (r) => <RowActions onEdit={() => setEdit(r)} onDelete={() => remove("expenses", r.id)} deleteTitle="Delete this expense?" /> },
@@ -368,7 +389,7 @@ export function ExpensesTable({ projectId }: { projectId?: string }) {
         columns={columns}
         rowKey={(r) => r.id}
         initialSort={{ key: "date", dir: "desc" }}
-        searchText={(r) => `${r.description} ${r.paidTo ?? ""} ${r.category}`}
+        searchText={(r) => `${r.description} ${r.paidTo ?? ""} ${r.category} ${r.items?.map((i) => `${i.name} ${i.size ?? ""}`).join(" ") ?? ""}`}
         searchPlaceholder="Search description, paid to…"
         emptyTitle="No expenses"
         toolbar={

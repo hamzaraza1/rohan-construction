@@ -7,7 +7,11 @@ import type { BillItem, ClientPayment, DataState, Expense, LedgerEntry, Party, P
 /** Sample data is generated up to this date. */
 export const DEMO_TODAY = "2026-12-09";
 
+/** Things bought straight from the market for one site (no vendor ledger). */
+export const MARKET_PURCHASE = "Market purchase";
+
 export const EXPENSE_CATEGORIES = [
+  MARKET_PURCHASE,
   "Transport / cartage",
   "Daily labour",
   "Machinery rent",
@@ -62,6 +66,14 @@ const CONTRACTORS: Omit<Party, "id">[] = [
 
 // What each vendor delivers: [item, size, unit, rate, typical quantity].
 type ItemSpec = [string, string, string, number, number];
+const MARKET_ITEMS: ItemSpec[] = [
+  ["Membrane sheet", "Waterproofing", "Rolls", 6_500, 4],
+  ["Charpai", "", "Nos", 3_500, 4],
+  ["Water cooler", "45 litre", "Nos", 9_500, 1],
+  ["Layout accessories", "Thread, chalk, pegs", "Lot", 4_500, 1],
+  ["Plastic drum", "200 litre", "Nos", 2_800, 2],
+];
+
 const VENDOR_ITEMS: ItemSpec[][] = [
   [["Steel", "10mm (60 grade)", "Ton", 268_000, 1.5], ["Steel", "12mm (60 grade)", "Ton", 265_000, 2.5], ["Steel", "16mm (60 grade)", "Ton", 262_000, 2], ["Steel", "20mm (60 grade)", "Ton", 262_000, 1.5]],
   [["Cement", "OPC, DG Khan", "Bags", 1_430, 300], ["Cement", "OPC, Lucky", "Bags", 1_450, 200], ["White cement", "Maple Leaf", "Bags", 2_400, 30]],
@@ -238,8 +250,17 @@ export function createMockData(): DataState {
           "Site staff": ["Chowkidar salary", "Site supervisor salary"],
           "Food & tea": ["Tea and lunch for labour", "Slab day food"],
           "Government fees": ["Society NOC fee", "Inspection fee"],
+          [MARKET_PURCHASE]: [],
           Miscellaneous: ["Tools & shovels", "Safety nets and tarpaulin", "Stationery and prints"],
         };
+        if (category === MARKET_PURCHASE) {
+          const it = pick(MARKET_ITEMS);
+          const items: BillItem[] = [{ name: it[0], size: it[1] || undefined, unit: it[2], rate: it[3], quantity: it[4] }];
+          const total = items.reduce((t, x) => t + itemAmount(x), 0);
+          expenses.push({ id: id("e"), projectId: p.id, date: dayIn(y, m), category, description: "", items, amount: total, method: "CASH", paidTo: pick(["Shah Alam Market", "Hall Road", "Local hardware store", "Brandreth Road"]) });
+          spent += total;
+          continue;
+        }
         expenses.push({ id: id("e"), projectId: p.id, date: dayIn(y, m), category, description: pick(descs[category]), amount, method: rand() < 0.8 ? "CASH" : "BANK_TRANSFER", paidTo: rand() < 0.4 ? pick(["Ali Goods Transport", "Site office", "Rashid Machinery", "Local shop"]) : undefined });
         spent += amount;
       }

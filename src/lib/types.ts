@@ -92,6 +92,8 @@ export interface Expense {
   method: PaymentMethod;
   paidTo?: string;
   receipt?: AttachmentInfo;
+  /** Market purchases: what was bought (amount = total of items). */
+  items?: BillItem[];
 }
 
 export interface Partner {

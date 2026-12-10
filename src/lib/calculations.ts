@@ -171,7 +171,7 @@ export function cashBook(data: DataState, projectId?: string): CashRow[] {
         inflow: 0,
         outflow: paidOf(e),
       })),
-    ...on(data.expenses).map((e) => ({ id: e.id, date: e.date, kind: "EXPENSE" as const, projectId: e.projectId, party: e.paidTo || e.category, description: e.description, inflow: 0, outflow: e.amount })),
+    ...on(data.expenses).map((e) => ({ id: e.id, date: e.date, kind: "EXPENSE" as const, projectId: e.projectId, party: e.paidTo || e.category, description: e.items?.length ? [e.category, e.items.map(itemLabel).join(", "), e.description].filter(Boolean).join(" · ") : e.description, inflow: 0, outflow: e.amount })),
     ...on(data.withdrawals).map((w) => ({ id: w.id, date: w.date, kind: "WITHDRAWAL" as const, projectId: w.projectId, party: partner.get(w.partnerId) ?? "", description: w.note || "Withdrawal", inflow: 0, outflow: w.amount })),
   ];
   return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

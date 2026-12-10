@@ -184,6 +184,26 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   const dates = await page.locator("tbody tr td:first-child").allInnerTexts();
   check("date filter: this month only", dates.length > 0 && dates.every((d) => d.includes(new Date().toLocaleString("en-GB", { month: "short", year: "numeric" }).replace(/^(\w+) (\d+)$/, "$1 $2"))));
 
+  // 6b. Market purchase (bought direct from market for one site, no vendor)
+  await page.getByRole("button", { name: "Market purchase" }).click();
+  check("market purchase form opens with items", (await visible(dialog().getByText("Add market purchase"))) && (await visible(page.locator("#item-name-0"))));
+  await page.selectOption("#projectId", { label: "RC-2501 · DHA Phase 6 House" });
+  await page.fill("#item-name-0", "Charpai");
+  await page.fill("#item-qty-0", "4");
+  await page.fill("#item-rate-0", "3500");
+  await dialog().getByRole("button", { name: "Add another item" }).click();
+  await page.fill("#item-name-1", "Membrane sheet");
+  await page.fill("#item-qty-1", "2");
+  await page.selectOption("#item-unit-1", "Rolls");
+  await page.fill("#item-rate-1", "6500");
+  check("market purchase amount from items", await visible(dialog().getByText("Rs. 27,000").first()));
+  await page.fill("#paidTo", "Test Shah Alam Market");
+  await save("Save");
+  await closed();
+  await page.getByPlaceholder("Search description, paid to…").fill("Test Shah Alam");
+  check("market purchase listed with items", (await visible(page.getByRole("cell", { name: /Charpai.*4 Nos/ }))) && (await visible(page.getByRole("cell", { name: "Rs. 27,000" }))));
+  await page.getByPlaceholder("Search description, paid to…").fill("");
+
   // 7. Delete with confirmation
   await page.getByLabel("Date range").selectOption("all");
   await page.getByPlaceholder("Search description, paid to…").fill("Test generator");

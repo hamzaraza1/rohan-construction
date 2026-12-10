@@ -50,6 +50,9 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
   - "Material received" shows the total of each item per site.
 - **Contractors:** each contractor has a separate ledger per site, with work bills and
   payments (advance / installment) and a running balance.
+- **Market purchases:** things bought straight from the market for one site, not from a vendor
+  (membrane sheet, charpai, water cooler, layout accessories). Items with quantity × rate, shop
+  name and receipt. Saved as a site expense in the "Market purchase" category.
 - **Site expenses:** small site costs (transport, fuel, daily labour, misc.), with receipt attachment.
 - **Partner withdrawals:** partner-wise and project-wise.
 - **Reports:** project-wise, cash book, vendor payments, contractor ledgers, client payments,
@@ -74,7 +77,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (52 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (55 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

@@ -54,7 +54,7 @@ export const PARTY_LABELS: Record<PartyType, { one: string; many: string; path: 
   CONTRACTOR: { one: "Contractor", many: "Contractors", path: "/contractors", billLabel: "Work bill", workLabel: "Work type" },
 };
 
-export const UNITS = ["Ton", "Kg", "Bags", "Nos", "Cft", "Sq ft", "Rft", "Trolley", "Dumper", "Sheets", "Litre", "Set", "Lot"] as const;
+export const UNITS = ["Ton", "Kg", "Bags", "Nos", "Rolls", "Cft", "Sq ft", "Rft", "Trolley", "Dumper", "Sheets", "Litre", "Set", "Lot"] as const;
 
 const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 export const formatQty = (n: number) => qtyFmt.format(n);
