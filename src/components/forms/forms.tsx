@@ -3,10 +3,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Plus, ShoppingCart, Truck } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { useStore } from "@/lib/store";
+import { useExpenseCategories, useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf, vendorStatus } from "@/lib/calculations";
-import { EXPENSE_CATEGORIES, MARKET_PURCHASE } from "@/lib/mock-data";
+import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
@@ -512,8 +512,11 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
 type ExpF = { projectId: string; date: string; category: string; description: string; amount: string; method: PaymentMethod; paidTo: string };
 
 export function ExpenseForm({ expense, projectId, category, onClose }: { expense?: Expense; projectId?: string; category?: string; onClose: () => void }) {
-  const { data, add, update } = useStore();
+  const { data, add, update, updateSettings } = useStore();
   const toast = useToast();
+  const categories = useExpenseCategories();
+  const [newCat, setNewCat] = useState<string | null>(null);
+  const [newCatError, setNewCatError] = useState<string>();
   const [receipt, setReceipt] = useState<AttachmentInfo | undefined>(expense?.receipt);
   const [items, setItems] = useState<ItemRow[]>(() =>
     expense?.items?.length ? expense.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate), rateUnit: it.rateUnit ?? it.unit })) : [{ ...blankItem(), unit: "Nos", rateUnit: "Nos" }],
@@ -529,6 +532,18 @@ export function ExpenseForm({ expense, projectId, category, onClose }: { expense
     },
   );
   const isMarket = values.category === MARKET_PURCHASE;
+  const addCategory = () => {
+    const name = (newCat ?? "").trim().replace(/\s+/g, " ");
+    if (!name) return setNewCatError("Type a name");
+    const existing = categories.find((c) => c.toLowerCase() === name.toLowerCase());
+    if (!existing) {
+      updateSettings({ expenseCategories: [...(data.settings.expenseCategories ?? categories.filter((c) => c !== MARKET_PURCHASE)), name] });
+      toast(`Category "${name}" added`);
+    }
+    set("category", existing ?? name);
+    setNewCat(null);
+    setNewCatError(undefined);
+  };
   const hasItems = isMarket && filled.length > 0;
   const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
   const submit = (ev: FormEvent) => {
@@ -557,11 +572,35 @@ export function ExpenseForm({ expense, projectId, category, onClose }: { expense
         <FormField label="Project" htmlFor="projectId" error={errors.projectId} required>
           <ProjectSelect {...bind("projectId")} />
         </FormField>
-        <FormField label="Category" htmlFor="category" error={errors.category} required>
-          <Select {...bind("category")}>
-            <option value="">Select category…</option>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
+        <FormField label="Category" htmlFor="category" error={newCat === null ? errors.category : newCatError} required>
+          {newCat === null ? (
+            <Select
+              {...bind("category")}
+              onChange={(e) => {
+                if (e.target.value === "__new") setNewCat("");
+                else set("category", e.target.value);
+              }}
+            >
+              <option value="">Select category…</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="__new">+ Add new category…</option>
+            </Select>
+          ) : (
+            <div className="flex gap-1.5">
+              <Input
+                id="new-category"
+                autoFocus
+                value={newCat}
+                invalid={Boolean(newCatError)}
+                onChange={(e) => { setNewCat(e.target.value); setNewCatError(undefined); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }}
+                placeholder="New category name"
+                style={{ flex: "1 1 0", minWidth: 0, width: "auto" }}
+              />
+              <Button size="sm" onClick={addCategory} className="h-10">Add</Button>
+              <Button size="sm" variant="secondary" onClick={() => { setNewCat(null); setNewCatError(undefined); }} className="h-10">Cancel</Button>
+            </div>
+          )}
         </FormField>
       </Grid>
       {isMarket ? (

@@ -119,6 +119,8 @@ export interface AppSettings {
   address: string;
   adminName: string;
   adminEmail: string;
+  /** Site expense categories. Missing = the built-in list. */
+  expenseCategories?: string[];
 }
 
 export interface DataState {

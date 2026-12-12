@@ -57,10 +57,12 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
   (membrane sheet, charpai, water cooler, layout accessories). Items with quantity × rate, shop
   name and receipt. Saved as a site expense in the "Market purchase" category.
 - **Site expenses:** small site costs (transport, fuel, daily labour, misc.), with receipt attachment.
+  Categories are your own: add one from the expense form ("+ Add new category") or in Settings.
+  A category already used by an expense cannot be removed.
 - **Partner withdrawals:** partner-wise and project-wise.
 - **Reports:** project-wise, cash book, vendor payments, contractor ledgers, client payments,
   site expenses, withdrawals. Export to Excel (CSV) or print / save as PDF.
-- **Settings:** company details, admin login email, partners, clear data / load sample data.
+- **Settings:** company details, admin login email, partners, expense categories, clear data / load sample data.
 
 ## Money rules
 
@@ -80,7 +82,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (58 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (63 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

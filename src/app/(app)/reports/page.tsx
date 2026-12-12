@@ -2,9 +2,8 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { BookOpen, Building2, HandCoins, HardHat, Receipt, Truck, Wallet } from "lucide-react";
-import { useLookup, useStore } from "@/lib/store";
+import { useExpenseCategories, useLookup, useStore } from "@/lib/store";
 import { useTab } from "@/lib/use-tab";
-import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
 import { todayIso } from "@/lib/dates";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, formatMoneyShort, PAYMENT_METHOD_LABELS, PROJECT_STATUS_LABELS } from "@/lib/format";
@@ -42,6 +41,7 @@ const money = <T,>(header: string, f: (r: T) => number, rows: T[], opts: { total
 function Reports() {
   const { data } = useStore();
   const lookup = useLookup();
+  const categories = useExpenseCategories();
   const [report, setReport] = useTab<ReportKey>("projects", KEYS);
   const [projectId, setProjectId] = useState("");
   const [range, setRange] = useState<DateRange>(ALL_TIME);
@@ -167,14 +167,14 @@ function Reports() {
       case "expenses": {
         const rows = data.expenses.filter((e) => inProject(e.projectId) && dated(e) && (!extra || e.category === extra));
         type R = (typeof rows)[number];
-        const top = EXPENSE_CATEGORIES.map((c) => [c, sum(rows.filter((r) => r.category === c), (r) => r.amount)] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const top = categories.map((c) => [c, sum(rows.filter((r) => r.category === c), (r) => r.amount)] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
         return {
           rows,
           cards: [["Total site expenses", sum(rows, (r) => r.amount)], ...top] as [string, number][],
           extraFilter: (
             <FilterSelect label="Category" value={extra} onChange={setExtra}>
               <option value="">All categories</option>
-              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </FilterSelect>
           ),
           columns: [
@@ -211,7 +211,7 @@ function Reports() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report, data, projectId, range, extra, lookup]);
+  }, [report, data, projectId, range, extra, lookup, categories]);
 
   const r = resolveRange(range);
   const subtitle = [projectId ? pName(projectId) : "All projects", usesDates ? (r.from ? `${formatDate(r.from)} to ${formatDate(r.to ?? todayIso())}` : "All dates") : `As of ${formatDate(todayIso())}`].join(" · ");

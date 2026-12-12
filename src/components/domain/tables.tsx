@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { useLookup, useStore } from "@/lib/store";
+import { useExpenseCategories, useLookup, useStore } from "@/lib/store";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus } from "@/lib/calculations";
 import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
-import { EXPENSE_CATEGORIES, MARKET_PURCHASE } from "@/lib/mock-data";
+import { MARKET_PURCHASE } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
 import { DateRangeFilter, ALL_TIME, inRange, type DateRange } from "@/components/ui/DateRangeFilter";
@@ -345,6 +345,7 @@ export function AccountsTable({ type, partyId, projectId, onSelect }: { type: Pa
 // ---------------------------------------------------------------- expenses
 
 export function ExpensesTable({ projectId }: { projectId?: string }) {
+  const categories = useExpenseCategories();
   const { data, remove } = useStore();
   const lookup = useLookup();
   const [edit, setEdit] = useState<Expense>();
@@ -402,7 +403,7 @@ export function ExpensesTable({ projectId }: { projectId?: string }) {
             )}
             <FilterSelect label="Category" value={category} onChange={setCategory}>
               <option value="">All categories</option>
-              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </FilterSelect>
             <DateRangeFilter value={range} onChange={setRange} />
           </>

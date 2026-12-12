@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Database, Eraser, Plus } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { Database, Eraser, Plus, X } from "lucide-react";
+import { useExpenseCategories, useStore } from "@/lib/store";
+import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { checkEmail, required, useForm, type Errors } from "@/lib/form";
 import { sum } from "@/lib/calculations";
 import { formatMoney } from "@/lib/format";
@@ -17,14 +18,14 @@ import { useToast } from "@/components/ui/Toast";
 import { PartnerForm } from "@/components/forms/forms";
 import { RowActions } from "@/components/domain/RowActions";
 
-type F = Record<keyof AppSettings, string>;
+type F = Record<Exclude<keyof AppSettings, "expenseCategories">, string>;
 
 export default function SettingsPage() {
   const { data, updateSettings, remove, reset } = useStore();
   const toast = useToast();
   const [partnerForm, setPartnerForm] = useState<{ partner?: Partner } | null>(null);
   const [confirm, setConfirm] = useState<"empty" | "sample" | null>(null);
-  const { bind, errors, handleSubmit } = useForm<F>({ ...data.settings }, (v) => {
+  const { bind, errors, handleSubmit } = useForm<F>({ companyName: data.settings.companyName, phone: data.settings.phone, address: data.settings.address, adminName: data.settings.adminName, adminEmail: data.settings.adminEmail }, (v) => {
     const e: Errors<F> = {};
     const req = { companyName: "Company name", adminName: "Admin name" } as const;
     for (const [k, label] of Object.entries(req)) {
@@ -98,6 +99,8 @@ export default function SettingsPage() {
             />
           </Card>
 
+          <ExpenseCategoriesCard />
+
           <Card>
             <CardHeader title="Data" description="Everything is saved in this browser only, until the real database is built in Stage 2." />
             <div className="divide-y divide-slate-100">
@@ -127,5 +130,69 @@ export default function SettingsPage() {
         confirmLabel={confirm === "sample" ? "Load sample data" : "Clear all data"}
       />
     </>
+  );
+}
+
+/** Add or remove site expense categories. Categories already used by an expense cannot be removed. */
+function ExpenseCategoriesCard() {
+  const { data, updateSettings } = useStore();
+  const toast = useToast();
+  const categories = useExpenseCategories();
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string>();
+  const own = data.settings.expenseCategories ?? categories.filter((c) => c !== MARKET_PURCHASE);
+  const used = (c: string) => data.expenses.filter((e) => e.category === c).length;
+  const add = () => {
+    const n = name.trim().replace(/\s+/g, " ");
+    if (!n) return setError("Type a name");
+    if (categories.some((c) => c.toLowerCase() === n.toLowerCase())) return setError("This category already exists");
+    updateSettings({ expenseCategories: [...own, n] });
+    setName("");
+    toast(`Category "${n}" added`);
+  };
+  return (
+    <Card>
+      <CardHeader title="Expense categories" description="Used when adding a site expense. A category already used by an expense cannot be removed." />
+      <div className="space-y-4 p-5">
+        <ul className="flex flex-wrap gap-2">
+          {categories.map((c) => {
+            const n = used(c);
+            const locked = c === MARKET_PURCHASE || n > 0;
+            return (
+              <li key={c} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pr-1.5 pl-3 text-sm text-slate-800">
+                {c}
+                {n > 0 && <span className="text-xs text-slate-500">({n})</span>}
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label={`Remove category ${c}`}
+                  title={c === MARKET_PURCHASE ? "Built-in, used by the Material page" : n > 0 ? `Used by ${n} expenses` : "Remove"}
+                  onClick={() => {
+                    updateSettings({ expenseCategories: own.filter((x) => x !== c) });
+                    toast(`Category "${c}" removed`);
+                  }}
+                  className="flex size-5 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <form
+          className="flex flex-wrap items-start gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <Input aria-label="New category" value={name} invalid={Boolean(error)} onChange={(e) => { setName(e.target.value); setError(undefined); }} placeholder="New category, e.g. Security, Water tanker" />
+            {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+          </div>
+          <Button type="submit"><Plus className="size-4" /> Add category</Button>
+        </form>
+      </div>
+    </Card>
   );
 }

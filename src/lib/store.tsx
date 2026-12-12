@@ -5,7 +5,7 @@
 // from Settings. Stage 2 replaces this with the real API and database.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
-import { createEmptyData, createMockData } from "./mock-data";
+import { createEmptyData, createMockData, EXPENSE_CATEGORIES, MARKET_PURCHASE } from "./mock-data";
 import type { CollectionKey, DataState } from "./types";
 
 const STORAGE_KEY = "rohan-data-v2";
@@ -127,7 +127,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } catch {
           /* ignore */
         }
-        dispatch({ type: "replace", state: to === "sample" ? createMockData() : createEmptyData() });
+        const fresh = to === "sample" ? createMockData() : createEmptyData();
+        // Keep the user's own expense categories.
+        dispatch({ type: "replace", state: { ...fresh, settings: { ...fresh.settings, expenseCategories: data.settings.expenseCategories } } });
       },
       session,
       setSession,
@@ -159,3 +161,13 @@ export function useLookup() {
 }
 
 export { STORAGE_KEY, SESSION_KEY };
+
+/** Site expense categories: the user's list (or the built-in one), plus any old category still used by an expense. */
+export function useExpenseCategories() {
+  const { data } = useStore();
+  return useMemo(() => {
+    const list = data.settings.expenseCategories ?? [...EXPENSE_CATEGORIES];
+    const all = [MARKET_PURCHASE, ...list, ...data.expenses.map((e) => e.category)];
+    return [...new Set(all.filter(Boolean))];
+  }, [data.settings.expenseCategories, data.expenses]);
+}

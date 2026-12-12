@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { Plus, ShoppingCart } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useExpenseCategories, useStore } from "@/lib/store";
 import { sum } from "@/lib/calculations";
-import { EXPENSE_CATEGORIES, MARKET_PURCHASE } from "@/lib/mock-data";
+import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { todayIso } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -17,10 +17,11 @@ import { ExpenseForm } from "@/components/forms/forms";
 export default function ExpensesPage() {
   const { data } = useStore();
   const [form, setForm] = useState<false | "expense" | "market">(false);
+  const categories = useExpenseCategories();
   const total = sum(data.expenses, (e) => e.amount);
   const month = sum(data.expenses.filter((e) => e.date.startsWith(todayIso().slice(0, 7))), (e) => e.amount);
   const market = data.expenses.filter((e) => e.category === MARKET_PURCHASE);
-  const byCat = useMemo(() => EXPENSE_CATEGORIES.map((c) => ({ name: c, value: sum(data.expenses.filter((e) => e.category === c), (e) => e.amount) })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value), [data.expenses]);
+  const byCat = useMemo(() => categories.map((c) => ({ name: c, value: sum(data.expenses.filter((e) => e.category === c), (e) => e.amount) })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value), [data.expenses, categories]);
   return (
     <>
       <PageHeader title="Site expenses" description="Site costs outside the vendor and contractor ledgers: market purchases (membrane sheet, charpai, cooler…), transport, fuel, daily labour, misc."

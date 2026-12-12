@@ -165,6 +165,20 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("receipt attached", await visible(dialog().getByText("receipt.png")));
   await save("Save");
   await closed();
+  // New category straight from the expense form
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await page.selectOption("#projectId", { label: "RC-2501 · DHA Phase 6 House" });
+  await page.selectOption("#category", "__new");
+  await page.fill("#new-category", "Test Security");
+  await dialog().getByRole("button", { name: "Add", exact: true }).click();
+  check("new category added and selected", (await page.inputValue("#category")) === "Test Security");
+  await page.fill("#description", "Night guard");
+  await page.fill("#amount", "15000");
+  await save("Save");
+  await closed();
+  await page.getByLabel("Category").selectOption("Test Security");
+  check("expense saved under new category", await visible(page.getByRole("cell", { name: /Night guard/ })));
+  await page.getByLabel("Category").selectOption("");
   await page.getByPlaceholder("Search description, paid to…").fill("Test generator");
   check("new expense listed with receipt", (await visible(page.getByRole("cell", { name: /Test generator diesel/ }))) && (await visible(page.getByText("receipt.png"))));
   await page.getByPlaceholder("Search description, paid to…").fill("");
@@ -245,6 +259,15 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Excel" }).click()]);
   const csv = require("fs").readFileSync(await dl.path(), "utf8");
   check("vendor payments report exports CSV", csv.includes("Vendor,Site,Entries,Paid,Unpaid") && csv.includes("Test Garden Town House"));
+
+  // 9b. Settings: categories list
+  await page.goto(BASE + "/settings");
+  await page.getByLabel("New category").fill("Test Water tanker");
+  await page.getByRole("button", { name: "Add category" }).click();
+  check("category added in settings", await visible(page.getByText("Test Water tanker")));
+  check("used category cannot be removed", await page.getByRole("button", { name: "Remove category Test Security" }).isDisabled());
+  await page.getByRole("button", { name: "Remove category Test Water tanker" }).click();
+  check("unused category removed", (await page.getByRole("button", { name: "Remove category Test Water tanker" }).count()) === 0);
 
   // 10. Persistence and search
   await page.goto(projectUrl);
