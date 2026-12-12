@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Database, Eraser, Plus, X } from "lucide-react";
-import { useExpenseCategories, useStore } from "@/lib/store";
+import { useExpenseCategories, useStore, useUnits } from "@/lib/store";
+import { UNITS } from "@/lib/format";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { checkEmail, required, useForm, type Errors } from "@/lib/form";
 import { sum } from "@/lib/calculations";
@@ -18,7 +19,7 @@ import { useToast } from "@/components/ui/Toast";
 import { PartnerForm } from "@/components/forms/forms";
 import { RowActions } from "@/components/domain/RowActions";
 
-type F = Record<Exclude<keyof AppSettings, "expenseCategories">, string>;
+type F = Record<Exclude<keyof AppSettings, "expenseCategories" | "units">, string>;
 
 export default function SettingsPage() {
   const { data, updateSettings, remove, reset } = useStore();
@@ -100,6 +101,7 @@ export default function SettingsPage() {
           </Card>
 
           <ExpenseCategoriesCard />
+          <UnitsCard />
 
           <Card>
             <CardHeader title="Data" description="Everything is saved in this browser only, until the real database is built in Stage 2." />
@@ -191,6 +193,70 @@ function ExpenseCategoriesCard() {
             {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
           </div>
           <Button type="submit"><Plus className="size-4" /> Add category</Button>
+        </form>
+      </div>
+    </Card>
+  );
+}
+
+/** Add or remove units for material items (Ton, Bags, Feet…). Units already used on an item cannot be removed. */
+function UnitsCard() {
+  const { data, updateSettings } = useStore();
+  const toast = useToast();
+  const units = useUnits();
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string>();
+  const own = data.settings.units ?? [...UNITS];
+  const used = (u: string) => [...data.ledger, ...data.expenses].filter((e) => e.items?.some((i) => i.unit === u)).length;
+  const add = () => {
+    const n = name.trim().replace(/\s+/g, " ");
+    if (!n) return setError("Type a name");
+    if (units.some((u) => u.toLowerCase() === n.toLowerCase())) return setError("This unit already exists");
+    updateSettings({ units: [...own, n] });
+    setName("");
+    toast(`Unit "${n}" added`);
+  };
+  return (
+    <Card>
+      <CardHeader title="Units" description="Used for material items (quantity). A unit already used on an item cannot be removed." />
+      <div className="space-y-4 p-5">
+        <ul className="flex flex-wrap gap-2">
+          {units.map((u) => {
+            const n = used(u);
+            const locked = u === "Ton" || u === "Kg" || u === "Nos" || n > 0;
+            return (
+              <li key={u} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pr-1.5 pl-3 text-sm text-slate-800">
+                {u}
+                {n > 0 && <span className="text-xs text-slate-500">({n})</span>}
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label={`Remove unit ${u}`}
+                  title={n > 0 ? `Used by ${n} entries` : locked ? "Built-in" : "Remove"}
+                  onClick={() => {
+                    updateSettings({ units: own.filter((x) => x !== u) });
+                    toast(`Unit "${u}" removed`);
+                  }}
+                  className="flex size-5 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <form
+          className="flex flex-wrap items-start gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <Input aria-label="New unit" value={name} invalid={Boolean(error)} onChange={(e) => { setName(e.target.value); setError(undefined); }} placeholder="New unit, e.g. Feet, Coil, Box" />
+            {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+          </div>
+          <Button type="submit"><Plus className="size-4" /> Add unit</Button>
         </form>
       </div>
     </Card>

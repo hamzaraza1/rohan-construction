@@ -205,6 +205,10 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.fill("#item-name-0", "Charpai");
   await page.fill("#item-qty-0", "4");
   await page.fill("#item-rate-0", "3500");
+  await page.selectOption("#item-unit-0", "__new");
+  await page.fill("#item-unit-0", "Test Jora");
+  await dialog().getByRole("button", { name: "Add unit" }).click();
+  check("new unit added from item and selected", (await page.inputValue("#item-unit-0")) === "Test Jora");
   await dialog().getByRole("button", { name: "Add another item" }).click();
   await page.fill("#item-name-1", "Membrane sheet");
   await page.fill("#item-qty-1", "2");
@@ -215,7 +219,7 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await save("Save");
   await closed();
   await page.getByPlaceholder("Search description, paid to…").fill("Test Shah Alam");
-  check("market purchase listed with items", (await visible(page.getByRole("cell", { name: /Charpai.*4 Nos/ }))) && (await visible(page.getByRole("cell", { name: "Rs. 27,000" }))));
+  check("market purchase listed with items", (await visible(page.getByRole("cell", { name: /Charpai.*4 Test Jora/ }))) && (await visible(page.getByRole("cell", { name: "Rs. 27,000" }))));
   await page.getByPlaceholder("Search description, paid to…").fill("");
 
   // 6c. Material page: add material from the sidebar, choose site and source
@@ -268,6 +272,8 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("used category cannot be removed", await page.getByRole("button", { name: "Remove category Test Security" }).isDisabled());
   await page.getByRole("button", { name: "Remove category Test Water tanker" }).click();
   check("unused category removed", (await page.getByRole("button", { name: "Remove category Test Water tanker" }).count()) === 0);
+
+  check("new unit listed in settings, locked because used", await page.getByRole("button", { name: "Remove unit Test Jora" }).isDisabled());
 
   // 10. Persistence and search
   await page.goto(projectUrl);

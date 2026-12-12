@@ -121,6 +121,8 @@ export interface AppSettings {
   adminEmail: string;
   /** Site expense categories. Missing = the built-in list. */
   expenseCategories?: string[];
+  /** Units for material items. Missing = the built-in list. */
+  units?: string[];
 }
 
 export interface DataState {

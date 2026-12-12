@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Plus, ShoppingCart, Truck } from "lucide-react";
+import { Check, Plus, ShoppingCart, Truck, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { useExpenseCategories, useStore } from "@/lib/store";
+import { useExpenseCategories, useStore, useUnits } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf, vendorStatus } from "@/lib/calculations";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
@@ -246,6 +246,24 @@ function checkItem(r: ItemRow) {
 function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRow[]; onChange: (r: ItemRow[]) => void; showErrors: boolean; suggestions: string[] }) {
   const set = (key: number, patch: Partial<ItemRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const total = rows.reduce((t, r) => t + lineTotal(r), 0);
+  const { data, updateSettings } = useStore();
+  const toast = useToast();
+  const units = useUnits();
+  // Row whose unit box is in "type a new unit" mode.
+  const [newUnit, setNewUnit] = useState<{ key: number; text: string } | null>(null);
+  const addUnit = () => {
+    if (!newUnit) return;
+    const name = newUnit.text.trim().replace(/\s+/g, " ");
+    if (!name) return setNewUnit(null);
+    const existing = units.find((u) => u.toLowerCase() === name.toLowerCase());
+    if (!existing) {
+      updateSettings({ units: [...(data.settings.units ?? UNITS), name] });
+      toast(`Unit "${name}" added`);
+    }
+    const unit = existing ?? name;
+    set(newUnit.key, { unit, rateUnit: defaultRateUnit(unit) });
+    setNewUnit(null);
+  };
   return (
     <div className="space-y-3">
       <datalist id="item-names">{suggestions.map((n) => <option key={n} value={n} />)}</datalist>
@@ -272,9 +290,34 @@ function ItemsEditor({ rows, onChange, showErrors, suggestions }: { rows: ItemRo
                 <Input id={`item-qty-${i}`} inputMode="decimal" value={r.quantity} invalid={Boolean(e.quantity)} onChange={(ev) => set(r.key, { quantity: ev.target.value })} placeholder="0" />
               </FormField>
               <FormField label="Unit" htmlFor={`item-unit-${i}`}>
-                <Select id={`item-unit-${i}`} value={r.unit} onChange={(ev) => set(r.key, { unit: ev.target.value, rateUnit: defaultRateUnit(ev.target.value) })}>
-                  {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                </Select>
+                {newUnit?.key === r.key ? (
+                  <div className="flex gap-1">
+                    <Input
+                      id={`item-unit-${i}`}
+                      autoFocus
+                      aria-label="New unit"
+                      value={newUnit.text}
+                      onChange={(ev) => setNewUnit({ key: r.key, text: ev.target.value })}
+                      onKeyDown={(ev) => {
+                        if (ev.key === "Enter") { ev.preventDefault(); addUnit(); }
+                        if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); setNewUnit(null); }
+                      }}
+                      placeholder="e.g. Feet"
+                      style={{ flex: "1 1 0", minWidth: 0, width: "auto" }}
+                    />
+                    <Button size="sm" onClick={addUnit} aria-label="Add unit" className="h-10 px-2"><Check className="size-4" /></Button>
+                    <Button size="sm" variant="secondary" onClick={() => setNewUnit(null)} aria-label="Cancel new unit" className="h-10 px-2"><X className="size-4" /></Button>
+                  </div>
+                ) : (
+                  <Select
+                    id={`item-unit-${i}`}
+                    value={r.unit}
+                    onChange={(ev) => (ev.target.value === "__new" ? setNewUnit({ key: r.key, text: "" }) : set(r.key, { unit: ev.target.value, rateUnit: defaultRateUnit(ev.target.value) }))}
+                  >
+                    {units.map((u) => <option key={u} value={u}>{u}</option>)}
+                    <option value="__new">+ Add new unit…</option>
+                  </Select>
+                )}
               </FormField>
               <FormField label={`Rate per ${r.rateUnit}`} htmlFor={`item-rate-${i}`} error={e.rate} required>
                 <div className="flex gap-1.5">

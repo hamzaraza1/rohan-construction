@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
 import { createEmptyData, createMockData, EXPENSE_CATEGORIES, MARKET_PURCHASE } from "./mock-data";
 import type { CollectionKey, DataState } from "./types";
+import { UNITS } from "./format";
 
 const STORAGE_KEY = "rohan-data-v2";
 const SESSION_KEY = "rohan-simple-session-v1";
@@ -129,7 +130,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const fresh = to === "sample" ? createMockData() : createEmptyData();
         // Keep the user's own expense categories.
-        dispatch({ type: "replace", state: { ...fresh, settings: { ...fresh.settings, expenseCategories: data.settings.expenseCategories } } });
+        dispatch({ type: "replace", state: { ...fresh, settings: { ...fresh.settings, expenseCategories: data.settings.expenseCategories, units: data.settings.units } } });
       },
       session,
       setSession,
@@ -170,4 +171,13 @@ export function useExpenseCategories() {
     const all = [MARKET_PURCHASE, ...list, ...data.expenses.map((e) => e.category)];
     return [...new Set(all.filter(Boolean))];
   }, [data.settings.expenseCategories, data.expenses]);
+}
+
+/** Units for material items: the user's list (or the built-in one), plus any unit already used on an item. */
+export function useUnits() {
+  const { data } = useStore();
+  return useMemo(() => {
+    const used = [...data.ledger, ...data.expenses].flatMap((e) => e.items?.map((i) => i.unit) ?? []);
+    return [...new Set([...(data.settings.units ?? UNITS), ...used].filter(Boolean))];
+  }, [data.settings.units, data.ledger, data.expenses]);
 }
