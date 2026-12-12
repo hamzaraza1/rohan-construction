@@ -62,7 +62,7 @@ function Reports() {
       return {
         rows,
         cards: (type === "VENDOR"
-          ? [["Paid", sum(rows, (r) => r.paid)], ["Unpaid", sum(rows, (r) => r.unpaid)]]
+          ? [["Paid", sum(rows, (r) => r.paid)], ["Unpaid", sum(rows, (r) => r.unpaid)], ["Advance left", sum(rows, (r) => Math.max(0, r.advanceLeft))]]
           : [["Total bills", sum(rows, (r) => r.billed)], ["Total paid", sum(rows, (r) => r.paid)], ["Payable", sum(rows.filter((r) => r.balance > 0), (r) => r.balance)], ["Advance with them", -sum(rows.filter((r) => r.balance < 0), (r) => r.balance)]]) as [string, number][],
         extraFilter: (
           <FilterSelect label={type === "VENDOR" ? "Vendor" : "Contractor"} value={extra} onChange={setExtra}>
@@ -74,7 +74,7 @@ function Reports() {
           { header: type === "VENDOR" ? "Vendor" : "Contractor", value: (r: R) => parties.get(r.partyId)?.name, render: (r: R) => <span className="font-medium text-slate-900">{parties.get(r.partyId)?.name}<span className="block text-xs font-normal text-slate-500">{parties.get(r.partyId)?.work}</span></span> },
           { header: "Site", value: (r: R) => pName(r.projectId) },
           ...(type === "VENDOR"
-            ? [{ header: "Entries", value: (r: R) => r.entries, align: "right" as const }, money<R>("Paid", (r) => r.paid, rows), money<R>("Unpaid", (r) => r.unpaid, rows, { className: (r) => (r.unpaid ? "font-semibold text-amber-700" : "text-slate-400") })]
+            ? [{ header: "Entries", value: (r: R) => r.entries, align: "right" as const }, money<R>("Paid", (r) => r.paid, rows), money<R>("Unpaid", (r) => r.unpaid, rows, { className: (r) => (r.unpaid ? "font-semibold text-amber-700" : "text-slate-400") }), money<R>("Advance left", (r) => Math.max(0, r.advanceLeft), rows, { className: (r) => (r.advanceLeft > 0 ? "font-semibold text-violet-700" : "text-slate-400") })]
             : [
                 money<R>("Bills", (r) => r.billed, rows),
                 money<R>("Paid", (r) => r.paid, rows),

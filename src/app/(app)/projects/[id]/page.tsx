@@ -150,6 +150,7 @@ function ProjectPage() {
               <DetailList
                 items={[
                   ["Paid to vendors", formatMoney(f.vendorPaid)],
+                  ["Advance with vendors", <span key="va" className={f.vendorAdvanceLeft > 0 ? "font-semibold text-violet-700" : ""}>{formatMoney(Math.max(0, f.vendorAdvanceLeft))}</span>],
                   ["Unpaid to vendors", <span key="vu" className={f.vendorUnpaid ? "font-semibold text-amber-700" : ""}>{formatMoney(f.vendorUnpaid)}</span>],
                   ["Contractor bills", formatMoney(f.contractorBilled)],
                   ["Contractor balance", <BalanceText key="c" value={f.contractorPayable - f.contractorAdvance} />],

@@ -160,7 +160,7 @@ export function createMockData(): DataState {
     if (p.status === "PLANNING") {
       // Just signed: advance received, nothing built yet.
       clientPayments.push({ id: id("cp"), projectId: p.id, date: "2026-11-25", amount: round(p.contractAmount * 0.2, 50_000), method: "BANK_TRANSFER", reference: "IBFT-551902", note: "Booking advance" });
-      ledger.push({ id: id("l"), partyType: "VENDOR", partyId: "v1", projectId: p.id, date: "2026-12-02", kind: "PAYMENT", amount: 500_000, description: "Advance for steel booking", method: "BANK_TRANSFER", reference: "IBFT-551977" });
+      ledger.push({ id: id("l"), partyType: "VENDOR", partyId: "v1", projectId: p.id, date: "2026-12-02", kind: "PAYMENT", amount: 500_000, description: "Advance for steel booking", advance: true, method: "BANK_TRANSFER", reference: "IBFT-551977" });
       expenses.push({ id: id("e"), projectId: p.id, date: "2026-11-28", category: "Government fees", description: "Map approval fee, LDA", amount: 145_000, method: "BANK_TRANSFER", paidTo: "LDA" });
       continue;
     }
@@ -182,7 +182,9 @@ export function createMockData(): DataState {
     // Booking advance from client.
     clientPayments.push({ id: id("cp"), projectId: p.id, date: dayIn(ms[0].y, ms[0].m, 1, 5), amount: round(p.contractAmount * 0.2, 50_000), method: "BANK_TRANSFER", reference: ref("BANK_TRANSFER"), note: "Advance on signing" });
     // Advance to steel vendor before the first delivery.
-    ledger.push({ id: id("l"), partyType: "VENDOR", partyId: "v1", projectId: p.id, date: dayIn(ms[0].y, ms[0].m, 3, 6), kind: "PAYMENT", amount: round(budget * 0.25, 50_000), description: "Advance for steel booking", method: "BANK_TRANSFER", reference: ref("BANK_TRANSFER") });
+    const steelAdvance = round(budget * 0.25, 50_000);
+    let advanceLeft = steelAdvance;
+    ledger.push({ id: id("l"), partyType: "VENDOR", partyId: "v1", projectId: p.id, date: dayIn(ms[0].y, ms[0].m, 3, 6), kind: "PAYMENT", amount: steelAdvance, description: "Advance for steel booking", advance: true, method: "BANK_TRANSFER", reference: ref("BANK_TRANSFER") });
 
     ms.forEach(({ y, m }, mi) => {
       const progress = mi / plannedMonths;
@@ -195,6 +197,12 @@ export function createMockData(): DataState {
           const date = dayIn(y, m, 2, 26);
           const billNo = `${Math.floor(between(1000, 9999))}`;
           // Recent material is sometimes still unpaid.
+          // First steel deliveries are settled from the advance.
+          if (partyId === "v1" && advanceLeft >= a) {
+            advanceLeft -= a;
+            ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date, kind: "PAYMENT", amount: a, description, items, billNo, fromAdvance: true });
+            return;
+          }
           const unpaid = date >= "2026-10-15" && Number(billNo) % 3 === 0;
           ledger.push({ id: id("l"), partyType: type, partyId, projectId: p.id, date, kind: "PAYMENT", amount: a, description, items, billNo, ...(unpaid ? { unpaid: true } : { method: mt, reference: ref(mt) }) });
           if (!unpaid) spent += a;

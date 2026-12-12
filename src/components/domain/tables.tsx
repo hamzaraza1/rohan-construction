@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useExpenseCategories, useLookup, useStore } from "@/lib/store";
-import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus } from "@/lib/calculations";
+import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus, advanceOf, VENDOR_STATUS_LABELS, VENDOR_STATUS_TONE, type VendorStatus } from "@/lib/calculations";
 import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
@@ -165,7 +165,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
 
   const rows = useMemo(() => {
     const es = data.ledger.filter((e) => e.partyType === type && (!partyId || e.partyId === partyId) && (!projectId || e.projectId === projectId));
-    return withRunningBalance(es).filter((e) => (!kind || (isVendor ? (kind === "UNPAID" ? unpaidOf(e) > 0 : vendorStatus(e) === "PAID") : e.kind === kind)) && inRange(e.date, range));
+    return withRunningBalance(es).filter((e) => (!kind || (isVendor ? (kind === "UNPAID" ? unpaidOf(e) > 0 : kind === "ADVANCE" ? Boolean(e.advance || e.fromAdvance) : vendorStatus(e) === "PAID") : e.kind === kind)) && inRange(e.date, range));
   }, [data.ledger, type, partyId, projectId, kind, range, isVendor]);
   type R = (typeof rows)[number];
 
@@ -199,7 +199,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
     },
     ...(isVendor
       ? [
-          { key: "status", header: "Status", render: (r: R) => (r.unpaid ? <Badge tone="amber">Unpaid</Badge> : <span className="whitespace-nowrap">{vendorStatus(r) === "PARTLY" ? <Badge tone="blue">Partly paid</Badge> : <Badge tone="green">Paid</Badge>}{r.method && <span className="mt-0.5 block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}</span>) },
+          { key: "status", header: "Status", render: (r: R) => (r.unpaid ? <Badge tone="amber">Unpaid</Badge> : <span className="whitespace-nowrap"><Badge tone={VENDOR_STATUS_TONE[vendorStatus(r)]}>{VENDOR_STATUS_LABELS[vendorStatus(r)]}</Badge>{r.method && <span className="mt-0.5 block text-xs text-slate-500">{PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · ${r.reference}` : ""}</span>}</span>) },
           { key: "paid", header: "Amount", align: "right" as const, render: (r: R) => (
             <span className={cn("block font-semibold", r.unpaid ? "text-amber-700" : "text-slate-900")}>
               {money(r.amount)}
@@ -239,6 +239,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
                 <option value="">Paid & unpaid</option>
                 <option value="PAID">Paid only</option>
                 <option value="UNPAID">Unpaid / partly paid</option>
+                <option value="ADVANCE">Advances</option>
               </FilterSelect>
             ) : (
               <FilterSelect label="Entry type" value={kind} onChange={setKind}>
@@ -255,6 +256,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
           const paid = sum(rs, paidOf);
           if (isVendor) {
             const unpaid = sum(rs, unpaidOf);
+            const adv = sum(rs, advanceOf);
             return (
               <>
                 <tr>
@@ -267,6 +269,13 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
                   <td className="tabular px-4 py-3 text-right text-amber-700">{money(unpaid)}</td>
                   <td />
                 </tr>
+                {rs.some((r) => r.advance || r.fromAdvance) && (
+                  <tr>
+                    <td className="px-4 py-3" colSpan={lead}>Advance left with vendor</td>
+                    <td className="tabular px-4 py-3 text-right text-violet-700">{money(adv)}</td>
+                    <td />
+                  </tr>
+                )}
               </>
             );
           }
@@ -597,7 +606,7 @@ export function MaterialSummary({ partyId, projectId, withMarket }: { partyId?: 
 
 // ------------------------------------------------------------- material list
 
-type MaterialRow = { id: string; date: string; projectId: string; source: "VENDOR" | "MARKET"; from: string; fromHref?: string; items?: LedgerEntry["items"]; note: string; amount: number; status: "PAID" | "PARTLY" | "UNPAID"; paid: number; entry?: LedgerEntry; expense?: Expense };
+type MaterialRow = { id: string; date: string; projectId: string; source: "VENDOR" | "MARKET"; from: string; fromHref?: string; items?: LedgerEntry["items"]; note: string; amount: number; status: VendorStatus; paid: number; entry?: LedgerEntry; expense?: Expense };
 
 /** Every material entry, from vendors and from the market, newest first. */
 export function MaterialTable({ projectId }: { projectId?: string }) {
@@ -610,11 +619,11 @@ export function MaterialTable({ projectId }: { projectId?: string }) {
   const rows = useMemo<MaterialRow[]>(() => {
     const vendorRows: MaterialRow[] = data.ledger
       .filter((e) => e.partyType === "VENDOR" && e.items?.length)
-      .map((e) => ({ id: e.id, date: e.date, projectId: e.projectId, source: "VENDOR", from: lookup.vendor.get(e.partyId)?.name ?? "", fromHref: `/vendors/${e.partyId}?site=${e.projectId}`, items: e.items, note: [e.billNo && `Bill # ${e.billNo}`, e.description].filter(Boolean).join(" · "), amount: e.amount, status: vendorStatus(e), paid: paidOf(e), entry: e }));
+      .map((e) => ({ id: e.id, date: e.date, projectId: e.projectId, source: "VENDOR", from: lookup.vendor.get(e.partyId)?.name ?? "", fromHref: `/vendors/${e.partyId}?site=${e.projectId}`, items: e.items, note: [e.billNo && `Bill # ${e.billNo}`, e.description].filter(Boolean).join(" · "), amount: e.amount, status: vendorStatus(e), paid: e.fromAdvance ? e.amount : paidOf(e), entry: e }));
     const marketRows: MaterialRow[] = data.expenses
       .filter((e) => e.category === MARKET_PURCHASE)
       .map((e) => ({ id: e.id, date: e.date, projectId: e.projectId, source: "MARKET", from: e.paidTo || "Market", items: e.items, note: e.description, amount: e.amount, status: "PAID", paid: e.amount, expense: e }));
-    return [...vendorRows, ...marketRows].filter((r) => (!projectId || r.projectId === projectId) && (!from || r.source === from) && (!status || (status === "UNPAID" ? r.status !== "PAID" : r.status === "PAID")) && inRange(r.date, range));
+    return [...vendorRows, ...marketRows].filter((r) => (!projectId || r.projectId === projectId) && (!from || r.source === from) && (!status || (status === "UNPAID" ? r.amount - r.paid > 0 : r.amount - r.paid <= 0)) && inRange(r.date, range));
   }, [data.ledger, data.expenses, lookup, projectId, from, status, range]);
   const columns: Column<MaterialRow>[] = [
     dateCol(),
@@ -647,7 +656,7 @@ export function MaterialTable({ projectId }: { projectId?: string }) {
         </span>
       ),
     },
-    { key: "status", header: "Status", render: (r) => (r.status === "UNPAID" ? <Badge tone="amber">Unpaid</Badge> : r.status === "PARTLY" ? <Badge tone="blue">Partly paid</Badge> : <Badge tone="green">Paid</Badge>) },
+    { key: "status", header: "Status", render: (r) => <Badge tone={VENDOR_STATUS_TONE[r.status]}>{VENDOR_STATUS_LABELS[r.status]}</Badge> },
     {
       key: "amount",
       header: "Amount",

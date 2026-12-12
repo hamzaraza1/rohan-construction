@@ -66,7 +66,7 @@ export default function DashboardPage() {
         <StatCard label="Client payments" value={formatMoneyShort(f.received)} hint={`${formatMoneyShort(f.clientDue)} still to receive`} icon={<ArrowDownLeft className="size-5" />} tone="positive" />
         <StatCard label="Total expenses" value={formatMoneyShort(f.totalExpenses)} hint="Vendors + contractors + site" icon={<Receipt className="size-5" />} />
         <StatCard label="Cash in hand" value={formatMoneyShort(f.cash)} hint={`After ${formatMoneyShort(f.withdrawals)} partner withdrawals`} icon={<Wallet className="size-5" />} tone={f.cash < 0 ? "negative" : "brand"} />
-        <StatCard label="Paid to vendors" value={formatMoneyShort(f.vendorPaid)} hint={f.vendorUnpaid ? `${formatMoneyShort(f.vendorUnpaid)} unpaid` : "Nothing unpaid"} icon={<Truck className="size-5" />} />
+        <StatCard label="Paid to vendors" value={formatMoneyShort(f.vendorPaid)} hint={[f.vendorUnpaid ? `${formatMoneyShort(f.vendorUnpaid)} unpaid` : "Nothing unpaid", f.vendorAdvanceLeft > 0 ? `${formatMoneyShort(f.vendorAdvanceLeft)} advance` : ""].filter(Boolean).join(" · ")} icon={<Truck className="size-5" />} />
         <StatCard label="Owed to contractors" value={formatMoneyShort(f.contractorPayable)} hint={f.contractorAdvance ? `${formatMoneyShort(f.contractorAdvance)} advance with contractors` : "No advances"} icon={<HardHat className="size-5" />} tone="warning" />
       </div>
 

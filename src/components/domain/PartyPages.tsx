@@ -2,7 +2,7 @@
 
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Banknote, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Banknote, HandCoins, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, paidOf, partyTotals, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
@@ -31,7 +31,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
   const L = PARTY_LABELS[type];
   const parties = data[keyOf(type)];
   const [form, setForm] = useState<{ party?: Party } | null>(null);
-  const [entry, setEntry] = useState<EntryKind | null>(null);
+  const [entry, setEntry] = useState<EntryKind | "ADVANCE" | null>(null);
   const [status, setStatus] = useState("active");
   const [view, setView] = useState<"list" | "ledgers">("list");
 
@@ -63,6 +63,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
       ? [
           { key: "paid", header: "Paid", align: "right" as const, sortValue: (r: R) => r.t.paid, render: (r: R) => <span className="font-semibold">{formatMoney(r.t.paid)}</span> },
           { key: "unpaid", header: "Unpaid", align: "right" as const, sortValue: (r: R) => r.t.unpaid, render: (r: R) => (r.t.unpaid ? <span className="font-semibold text-amber-700">{formatMoney(r.t.unpaid)}</span> : <span className="text-slate-400">{formatMoney(0)}</span>) },
+          { key: "advance", header: "Advance left", align: "right" as const, sortValue: (r: R) => r.t.advanceLeft, render: (r: R) => (r.t.advanceLeft > 0 ? <span className="font-semibold text-violet-700">{formatMoney(r.t.advanceLeft)}</span> : <span className="text-slate-400">{formatMoney(0)}</span>) },
           { key: "last", header: "Last entry", sortValue: (r: R) => r.t.lastDate ?? "", render: (r: R) => <span className="whitespace-nowrap text-slate-500">{formatDate(r.t.lastDate)}</span> },
         ]
       : [
@@ -103,6 +104,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         actions={
           <>
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
+            {isVendor && <Button variant="secondary" onClick={() => setEntry("ADVANCE")}><HandCoins className="size-4" /> Advance payment</Button>}
             <Button variant="secondary" onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
             <Button onClick={() => setForm({})}><Plus className="size-4" /> Add {L.one.toLowerCase()}</Button>
           </>
@@ -114,7 +116,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
           <>
             <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} hint="All vendors, all sites" />
             <StatCard label="Unpaid" value={formatMoney(sum(all, (a) => a.unpaid))} hint="Material not paid yet" tone={sum(all, (a) => a.unpaid) > 0 ? "warning" : undefined} />
-            <StatCard label="Paid this month" value={formatMoney(paidThisMonth)} />
+            <StatCard label="Advance with vendors" value={formatMoney(sum(all, (a) => Math.max(0, a.advanceLeft)))} hint={`Paid this month ${formatMoney(paidThisMonth)}`} />
           </>
         ) : (
           <>
@@ -153,7 +155,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         </Card>
       )}
       {form && <PartyForm type={type} party={form.party} onClose={() => setForm(null)} onSaved={(id) => router.push(`${L.path}/${id}`)} />}
-      {entry && <LedgerEntryForm type={type} kind={entry} onClose={() => setEntry(null)} />}
+      {entry && <LedgerEntryForm type={type} kind={entry === "ADVANCE" ? "PAYMENT" : entry} advance={entry === "ADVANCE"} onClose={() => setEntry(null)} />}
     </>
   );
 }
@@ -171,7 +173,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   const isVendor = type === "VENDOR";
   const party = data[keyOf(type)].find((p) => p.id === id);
   const [form, setForm] = useState(false);
-  const [entry, setEntry] = useState<EntryKind | null>(null);
+  const [entry, setEntry] = useState<EntryKind | "ADVANCE" | null>(null);
   const [confirm, setConfirm] = useState(false);
 
   const sites = useMemo(() => accounts(data, { partyType: type, partyId: id }).sort((a, b) => (lookup.project.get(a.projectId)?.name ?? "").localeCompare(lookup.project.get(b.projectId)?.name ?? "")), [data, type, id, lookup]);
@@ -199,6 +201,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
         actions={
           <>
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
+            {isVendor && <Button variant="secondary" onClick={() => setEntry("ADVANCE")}><HandCoins className="size-4" /> Advance payment</Button>}
             <Button onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
             <Button variant="secondary" onClick={() => setForm(true)} aria-label={`Edit ${L.one.toLowerCase()}`}><Pencil className="size-4" /></Button>
             <Button variant="secondary" onClick={() => (t.entries > 0 ? toast("This name has ledger entries. Mark it inactive instead.", "info") : setConfirm(true))} aria-label={`Delete ${L.one.toLowerCase()}`}><Trash2 className="size-4" /></Button>
@@ -212,7 +215,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
           <>
             <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
             <StatCard label="Unpaid" value={formatMoney(t.unpaid)} hint="Material not paid yet" tone={t.unpaid > 0 ? "warning" : undefined} />
-            <StatCard label="Last entry" value={formatDate(t.lastDate)} hint={`${t.entries} entries`} />
+            <StatCard label="Advance with vendor" value={formatMoney(sum(sites, (a) => Math.max(0, a.advanceLeft)))} hint={`Last entry ${formatDate(t.lastDate)}`} />
           </>
         ) : (
           <>
@@ -225,9 +228,9 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
 
       <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">{isVendor ? "Choose a site" : "Choose a site ledger"}</h2>
       <div className="no-print flex gap-3 overflow-x-auto pb-2">
-        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} unpaid={isVendor ? t.unpaid : undefined} />
+        <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} unpaid={isVendor ? t.unpaid : undefined} advance={isVendor ? sum(sites, (a) => Math.max(0, a.advanceLeft)) : undefined} />
         {sites.map((s) => (
-          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} unpaid={isVendor ? s.unpaid : undefined} />
+          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} unpaid={isVendor ? s.unpaid : undefined} advance={isVendor ? Math.max(0, s.advanceLeft) : undefined} />
         ))}
       </div>
 
@@ -236,7 +239,8 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
           title={isVendor ? (project ? `Entries: ${project.name}` : "All entries, every site") : project ? `Ledger: ${project.name}` : "All entries, every site"}
           description={
             isVendor ? (
-              `Paid ${formatMoney(selected ? selected.paid : t.paid)} · Unpaid ${formatMoney(selected ? selected.unpaid : t.unpaid)}`
+              `Paid ${formatMoney(selected ? selected.paid : t.paid)} · Unpaid ${formatMoney(selected ? selected.unpaid : t.unpaid)}` +
+              ((selected ? selected.advanceLeft : sum(sites, (a) => a.advanceLeft)) > 0 ? ` · Advance left ${formatMoney(selected ? selected.advanceLeft : sum(sites, (a) => Math.max(0, a.advanceLeft)))}` : "")
             ) : selected ? (
               <>Bills {formatMoney(selected.billed)} · Paid {formatMoney(selected.paid)} · Balance <BalanceText value={selected.balance} /></>
             ) : (
@@ -255,7 +259,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
       )}
 
       {form && <PartyForm type={type} party={party} onClose={() => setForm(false)} />}
-      {entry && <LedgerEntryForm type={type} partyId={id} projectId={site || undefined} kind={entry} onClose={() => setEntry(null)} />}
+      {entry && <LedgerEntryForm type={type} partyId={id} projectId={site || undefined} kind={entry === "ADVANCE" ? "PAYMENT" : entry} advance={entry === "ADVANCE"} onClose={() => setEntry(null)} />}
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}
@@ -271,7 +275,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   );
 }
 
-function SiteChip({ active, onClick, title, sub, value, unpaid }: { active: boolean; onClick: () => void; title: string; sub: string; value: number; unpaid?: number }) {
+function SiteChip({ active, onClick, title, sub, value, unpaid, advance }: { active: boolean; onClick: () => void; title: string; sub: string; value: number; unpaid?: number; advance?: number }) {
   const paidOnly = unpaid !== undefined;
   return (
     <button
@@ -282,7 +286,7 @@ function SiteChip({ active, onClick, title, sub, value, unpaid }: { active: bool
     >
       <span className="block truncate text-sm font-medium text-slate-900">{title}</span>
       <span className="block text-xs text-slate-500">{sub}</span>
-      <span className="tabular mt-1 block text-sm">{paidOnly ? <span className="font-semibold text-slate-900">{formatMoney(value)} <span className="font-normal text-slate-500">paid</span>{unpaid ? <span className="block text-xs font-medium text-amber-700">{formatMoney(unpaid)} unpaid</span> : null}</span> : <BalanceText value={value} />}</span>
+      <span className="tabular mt-1 block text-sm">{paidOnly ? <span className="font-semibold text-slate-900">{formatMoney(value)} <span className="font-normal text-slate-500">paid</span>{unpaid ? <span className="block text-xs font-medium text-amber-700">{formatMoney(unpaid)} unpaid</span> : null}{advance ? <span className="block text-xs font-medium text-violet-700">{formatMoney(advance)} advance left</span> : null}</span> : <BalanceText value={value} />}</span>
     </button>
   );
 }

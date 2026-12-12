@@ -128,6 +128,24 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await save("Save");
   await closed();
   check("partly paid splits into paid and unpaid", (await visible(page.getByText("Paid Rs. 625,000 · Unpaid Rs. 344,000"))) && (await visible(page.getByText("Partly paid", { exact: true }).first())));
+  // Advance to the vendor, then material taken from it
+  await page.getByRole("button", { name: "Advance payment" }).click();
+  check("advance form opens", await visible(dialog().getByText("Add advance payment")));
+  await page.fill("#amount", "100000");
+  await save("Save");
+  await closed();
+  check("advance shown as advance left", await visible(page.getByText(/Advance left Rs\. 100,000/)));
+  await page.getByRole("button", { name: "Add entry" }).click();
+  check("advance available shown in form", await visible(dialog().getByText(/Advance with this vendor on this site/)));
+  await page.fill("#amount", "150000");
+  await page.selectOption("#status", "FROM_ADVANCE");
+  await save("Save");
+  check("cannot take more than the advance", await visible(dialog().getByText(/Only Rs\. 100,000 advance left/)));
+  await page.fill("#amount", "60000");
+  check("paid-by hidden when paid from advance", (await dialog().getByText("Paid by").count()) === 0);
+  await save("Save");
+  await closed();
+  check("advance reduced by material, paid not increased twice", await visible(page.getByText(/Paid Rs\. 725,000 · Unpaid Rs\. 344,000 · Advance left Rs\. 40,000/)));
   check("other sites shown as separate chips", (await page.getByRole("button", { pressed: false }).filter({ hasText: "RC-" }).count()) > 2);
 
   // 5. Contractor: add with validation, separate ledger, delete

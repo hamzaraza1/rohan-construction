@@ -77,6 +77,10 @@ export interface LedgerEntry {
   unpaid?: boolean;
   /** Vendor entries only: partly paid. How much of `amount` has been paid; the rest is unpaid. */
   paidAmount?: number;
+  /** Vendor entries only: an advance given before material arrives (cash out, no material). */
+  advance?: boolean;
+  /** Vendor entries only: material settled from advance already given (no new cash out). */
+  fromAdvance?: boolean;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;

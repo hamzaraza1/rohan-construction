@@ -5,7 +5,7 @@ import { Check, Plus, ShoppingCart, Truck, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { useExpenseCategories, useStore, useUnits } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
-import { balanceOf, vendorStatus } from "@/lib/calculations";
+import { advanceOf, balanceOf, sum, VENDOR_STATUS_LABELS, vendorStatus } from "@/lib/calculations";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
@@ -222,7 +222,7 @@ export function PartyForm({ type, party, onClose, onSaved }: { type: PartyType; 
 
 // ------------------------------------------------------------ ledger entry
 
-type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; status: "PAID" | "PARTLY" | "UNPAID"; paidAmount: string; method: PaymentMethod; reference: string };
+type EntryF = { partyId: string; projectId: string; kind: EntryKind; date: string; amount: string; description: string; billNo: string; status: "PAID" | "PARTLY" | "UNPAID" | "FROM_ADVANCE"; paidAmount: string; method: PaymentMethod; reference: string };
 type ItemRow = { key: number; name: string; size: string; quantity: string; unit: string; rate: string; rateUnit: string };
 
 let itemKey = 0;
@@ -360,19 +360,23 @@ const isBlank = (r: ItemRow) => !r.name.trim() && !r.size.trim() && !String(r.qu
  * Vendor: one simple payment entry, with optional material details (no bills, no balance).
  * Contractor: a bill or a payment in that contractor's ledger for one site.
  */
-export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose }: { type: PartyType; entry?: LedgerEntry; partyId?: string; projectId?: string; kind?: EntryKind; onClose: () => void }) {
+export function LedgerEntryForm({ type, entry, partyId, projectId, kind, advance, onClose }: { type: PartyType; entry?: LedgerEntry; partyId?: string; projectId?: string; kind?: EntryKind; advance?: boolean; onClose: () => void }) {
   const { data, add, update } = useStore();
   const toast = useToast();
   const L = PARTY_LABELS[type];
   const isVendor = type === "VENDOR";
   const parties = isVendor ? data.vendors : data.contractors;
+  const [isAdvance, setIsAdvance] = useState(isVendor && (entry ? Boolean(entry.advance) : Boolean(advance)));
   const [items, setItems] = useState<ItemRow[]>(() =>
     entry?.items?.length ? entry.items.map((it) => ({ key: ++itemKey, name: it.name, size: it.size ?? "", quantity: String(it.quantity), unit: it.unit, rate: String(it.rate), rateUnit: it.rateUnit ?? it.unit })) : [blankItem()],
   );
   const [tried, setTried] = useState(false);
   const filled = items.filter((r) => !isBlank(r));
-  const hasItems = isVendor && filled.length > 0;
+  const hasItems = isVendor && !isAdvance && filled.length > 0;
   const itemsTotal = filled.reduce((t, r) => t + lineTotal(r), 0);
+  // Advance left with this vendor on the chosen site (this entry left out, so editing works).
+  const advanceLeftFor = (pid: string, site: string) =>
+    isVendor && pid && site ? sum(data.ledger.filter((e) => e.partyType === "VENDOR" && e.partyId === pid && e.projectId === site && e.id !== entry?.id), advanceOf) : undefined;
   const { values, set, bind, errors, handleSubmit } = useForm<EntryF>(
     {
       partyId: entry?.partyId ?? partyId ?? "",
@@ -382,7 +386,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
       amount: amountText(entry?.amount),
       description: entry?.description ?? "",
       billNo: entry?.billNo ?? "",
-      status: entry ? vendorStatus(entry) : "PAID",
+      status: entry && !entry.advance ? (vendorStatus(entry) as EntryF["status"]) : "PAID",
       paidAmount: entry?.paidAmount !== undefined && entry.paidAmount < entry.amount ? amountText(entry.paidAmount) : "",
       method: entry?.method ?? "CASH",
       reference: entry?.reference ?? "",
@@ -393,11 +397,17 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         projectId: required(v.projectId, "Project"),
         date: checkDate(v.date),
         amount: hasItems ? undefined : checkAmount(v.amount),
-        paidAmount: isVendor && v.status === "PARTLY" ? checkPart(v.paidAmount, hasItems ? itemsTotal : parseAmount(v.amount)) : undefined,
+        paidAmount: isVendor && !isAdvance && v.status === "PARTLY" ? checkPart(v.paidAmount, hasItems ? itemsTotal : parseAmount(v.amount)) : undefined,
+        status: (() => {
+          if (!isVendor || isAdvance || v.status !== "FROM_ADVANCE") return undefined;
+          const left = advanceLeftFor(v.partyId, v.projectId) ?? 0;
+          return (hasItems ? itemsTotal : parseAmount(v.amount) || 0) > left + 0.001 ? `Only ${formatMoney(Math.max(0, left))} advance left with this vendor on this site` : undefined;
+        })(),
         description: !isVendor && v.kind === "BILL" ? required(v.description, "Description") : undefined,
       }) as Errors<EntryF>,
   );
   const suggestions = useMemo(() => [...new Set(data.ledger.flatMap((e) => e.items?.map((i) => i.name) ?? []))].sort(), [data.ledger]);
+  const advanceLeftHere = advanceLeftFor(values.partyId, values.projectId);
 
   const current = !isVendor && values.partyId && values.projectId ? balanceOf(data.ledger.filter((e) => e.partyType === type && e.partyId === values.partyId && e.projectId === values.projectId && e.id !== entry?.id)) : undefined;
 
@@ -409,8 +419,9 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         document.getElementById("item-name-0")?.scrollIntoView({ block: "center" });
         return;
       }
-      const unpaid = isVendor && v.status === "UNPAID";
-      const partly = isVendor && v.status === "PARTLY";
+      const unpaid = isVendor && !isAdvance && v.status === "UNPAID";
+      const partly = isVendor && !isAdvance && v.status === "PARTLY";
+      const fromAdvance = isVendor && !isAdvance && v.status === "FROM_ADVANCE";
       const lineItems = hasItems ? filled.map((r) => ({ name: r.name.trim(), size: r.size.trim() || undefined, quantity: num(r.quantity), unit: r.unit, rate: num(r.rate), rateUnit: r.rateUnit !== r.unit ? r.rateUnit : undefined })) : undefined;
       const row = {
         partyType: type,
@@ -419,29 +430,44 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
         kind: v.kind,
         date: v.date,
         amount: lineItems ? Math.round(lineItems.reduce((t, i) => t + itemAmount(i), 0) * 100) / 100 : parseAmount(v.amount),
-        description: v.description.trim() || (v.kind === "PAYMENT" && !lineItems ? "Payment" : ""),
+        description: v.description.trim() || (isAdvance ? "Advance" : v.kind === "PAYMENT" && !lineItems ? "Payment" : ""),
         items: lineItems,
-        billNo: isVendor ? v.billNo.trim() || undefined : undefined,
+        billNo: isVendor && !isAdvance ? v.billNo.trim() || undefined : undefined,
+        advance: isAdvance || undefined,
+        fromAdvance: fromAdvance || undefined,
         unpaid: unpaid || undefined,
         paidAmount: partly ? parseAmount(v.paidAmount) : undefined,
-        method: v.kind === "PAYMENT" && !unpaid ? v.method : undefined,
-        reference: v.kind === "PAYMENT" && !unpaid ? v.reference.trim() || undefined : undefined,
+        method: v.kind === "PAYMENT" && !unpaid && !fromAdvance ? v.method : undefined,
+        reference: v.kind === "PAYMENT" && !unpaid && !fromAdvance ? v.reference.trim() || undefined : undefined,
       };
       if (entry) update("ledger", entry.id, row);
       else add("ledger", row);
-      toast(isVendor ? `Vendor entry ${entry ? "updated" : "added"} (${v.status === "UNPAID" ? "unpaid" : v.status === "PARTLY" ? "partly paid" : "paid"})` : `${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
+      toast(isVendor ? (isAdvance ? `Advance ${entry ? "updated" : "added"}` : `Vendor entry ${entry ? "updated" : "added"} (${VENDOR_STATUS_LABELS[v.status].toLowerCase()})`) : `${v.kind === "BILL" ? L.billLabel : "Payment"} ${entry ? "updated" : "added"}`);
       onClose();
     })(ev);
   };
 
   return (
     <FormModal
-      title={isVendor ? `${entry ? "Edit" : "Add"} vendor entry` : `${entry ? "Edit" : "Add"} contractor ledger entry`}
-      description={isVendor ? "Material from the vendor, paid or unpaid" : "Each site has its own ledger"}
+      title={isVendor ? (isAdvance ? `${entry ? "Edit" : "Add"} advance payment` : `${entry ? "Edit" : "Add"} vendor entry`) : `${entry ? "Edit" : "Add"} contractor ledger entry`}
+      description={isVendor ? (isAdvance ? "Money given to the vendor before the material comes" : "Material from the vendor, paid or unpaid") : "Each site has its own ledger"}
       onClose={onClose}
       onSubmit={submit}
       size={isVendor ? "lg" : "md"}
     >
+      {isVendor && !entry && (
+        <FormField label="Entry type">
+          <Segmented
+            name="vendorType"
+            value={isAdvance ? "ADVANCE" : "MATERIAL"}
+            onChange={(t) => setIsAdvance(t === "ADVANCE")}
+            options={[
+              { value: "MATERIAL" as const, label: "Material" },
+              { value: "ADVANCE" as const, label: "Advance payment" },
+            ]}
+          />
+        </FormField>
+      )}
       {!isVendor && (
         <FormField label="Entry type">
           <Segmented
@@ -472,7 +498,27 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
           <b>{current.balance > 0 ? `${formatMoney(current.balance)} payable` : current.balance < 0 ? `${formatMoney(-current.balance)} advance with them` : "settled (Rs. 0)"}</b>
         </InfoBox>
       )}
-      {isVendor ? (
+      {isVendor && advanceLeftHere !== undefined && (advanceLeftHere !== 0 || values.status === "FROM_ADVANCE") && (
+        <InfoBox tone={advanceLeftHere > 0 ? "slate" : "amber"}>
+          Advance with this vendor on this site: <b>{formatMoney(Math.max(0, advanceLeftHere))}</b>
+          {advanceLeftHere < 0 && <> (material taken {formatMoney(-advanceLeftHere)} beyond the advance)</>}
+        </InfoBox>
+      )}
+      {isVendor && isAdvance ? (
+        <>
+          <Grid>
+            <FormField label="Date" htmlFor="date" error={errors.date} required>
+              <Input {...bind("date")} type="date" />
+            </FormField>
+            <FormField label="Advance amount (Rs.)" htmlFor="amount" error={errors.amount} required>
+              <Input {...bind("amount")} inputMode="decimal" placeholder="0" />
+            </FormField>
+          </Grid>
+          <FormField label="Note" htmlFor="description" hint="Later, when material comes, choose status “Paid from advance” and it is taken from this advance.">
+            <Input {...bind("description")} placeholder="Optional, e.g. advance for steel booking" />
+          </FormField>
+        </>
+      ) : isVendor ? (
         <>
           <Grid>
             <FormField label="Date" htmlFor="date" error={errors.date} required>
@@ -482,15 +528,21 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
               <Input {...bind("billNo")} placeholder="Optional" />
             </FormField>
           </Grid>
-          <FormField label="Material" hint="Fill the items and the amount is worked out for you. Leave the items empty for a plain payment, like an advance.">
+          <FormField label="Material" hint="Fill the items and the amount is worked out for you. Or leave them empty and type the amount.">
             <ItemsEditor rows={items} onChange={setItems} showErrors={tried && hasItems} suggestions={suggestions} />
           </FormField>
           <Grid>
-            <FormField label="Status" htmlFor="status" hint={values.status === "UNPAID" ? "Not counted in expenses until you change it to Paid" : values.status === "PARTLY" ? "Pay more later by editing this entry" : undefined}>
+            <FormField
+              label="Status"
+              htmlFor="status"
+              error={errors.status}
+              hint={values.status === "UNPAID" ? "Not counted in expenses until you change it to Paid" : values.status === "PARTLY" ? "Pay more later by editing this entry" : values.status === "FROM_ADVANCE" ? "Taken from the advance already given. No new payment." : undefined}
+            >
               <Select {...bind("status")}>
                 <option value="PAID">Paid</option>
                 <option value="PARTLY">Partly paid</option>
                 <option value="UNPAID">Unpaid</option>
+                <option value="FROM_ADVANCE">Paid from advance</option>
               </Select>
             </FormField>
             {hasItems ? (
@@ -536,7 +588,7 @@ export function LedgerEntryForm({ type, entry, partyId, projectId, kind, onClose
           </FormField>
         </>
       )}
-      {values.kind === "PAYMENT" && !(isVendor && values.status === "UNPAID") && (
+      {values.kind === "PAYMENT" && !(isVendor && !isAdvance && (values.status === "UNPAID" || values.status === "FROM_ADVANCE")) && (
         <>
           <FormField label="Paid by">
             <MethodField value={values.method} onChange={(m) => set("method", m)} />

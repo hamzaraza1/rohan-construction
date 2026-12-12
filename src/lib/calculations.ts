@@ -1,7 +1,8 @@
 // Every money formula in the app lives here, so the rules are easy to check.
 //
-//   Vendors: simple entries (with material details), each marked Paid or Unpaid.
-//     Only paid entries are cash out; unpaid ones are shown as "unpaid" until marked paid.
+//   Vendors: simple entries (with material details), each Paid, Partly paid, Unpaid or
+//     "Paid from advance". Only money actually paid is cash out.
+//   Vendor advance left (per vendor, per site) = advances given − material settled from advance.
 //   Contractor ledger balance (per contractor, per site) = bills − payments
 //     positive = we still owe them, negative = advance sitting with them
 //   Total expenses = vendor payments + contractor payments + site expenses
@@ -14,12 +15,17 @@ import { itemLabel } from "./format";
 export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0);
 
 /** Money actually paid out by this entry (vendor entries can be unpaid or partly paid). */
-export const paidOf = (e: LedgerEntry) => (e.kind !== "PAYMENT" || e.unpaid ? 0 : Math.min(e.paidAmount ?? e.amount, e.amount));
+export const paidOf = (e: LedgerEntry) => (e.kind !== "PAYMENT" || e.unpaid || e.fromAdvance ? 0 : Math.min(e.paidAmount ?? e.amount, e.amount));
 /** What is still unpaid on a vendor entry. */
-export const unpaidOf = (e: LedgerEntry) => (e.kind === "PAYMENT" ? e.amount - paidOf(e) : 0);
+export const unpaidOf = (e: LedgerEntry) => (e.kind === "PAYMENT" && !e.fromAdvance && !e.advance ? e.amount - paidOf(e) : 0);
+/** Advance given (+) or advance used up by material (−). */
+export const advanceOf = (e: LedgerEntry) => (e.advance ? e.amount : e.fromAdvance ? -e.amount : 0);
 export const isPaidOut = (e: LedgerEntry) => paidOf(e) > 0;
-export type VendorStatus = "PAID" | "PARTLY" | "UNPAID";
-export const vendorStatus = (e: LedgerEntry): VendorStatus => (e.unpaid ? "UNPAID" : e.paidAmount !== undefined && e.paidAmount < e.amount ? "PARTLY" : "PAID");
+export type VendorStatus = "PAID" | "PARTLY" | "UNPAID" | "FROM_ADVANCE" | "ADVANCE";
+export const vendorStatus = (e: LedgerEntry): VendorStatus =>
+  e.advance ? "ADVANCE" : e.fromAdvance ? "FROM_ADVANCE" : e.unpaid ? "UNPAID" : e.paidAmount !== undefined && e.paidAmount < e.amount ? "PARTLY" : "PAID";
+export const VENDOR_STATUS_LABELS: Record<VendorStatus, string> = { PAID: "Paid", PARTLY: "Partly paid", UNPAID: "Unpaid", FROM_ADVANCE: "From advance", ADVANCE: "Advance" };
+export const VENDOR_STATUS_TONE: Record<VendorStatus, "green" | "blue" | "amber" | "violet" | "slate"> = { PAID: "green", PARTLY: "blue", UNPAID: "amber", FROM_ADVANCE: "slate", ADVANCE: "violet" };
 
 export interface Balance {
   billed: number;
@@ -28,6 +34,8 @@ export interface Balance {
   balance: number;
   /** Vendor entries marked unpaid. */
   unpaid: number;
+  /** Vendor advance not yet used up by material. Negative = material taken beyond the advance. */
+  advanceLeft: number;
   entries: number;
   lastDate?: string;
 }
@@ -36,7 +44,7 @@ export function balanceOf(entries: LedgerEntry[]): Balance {
   const billed = sum(entries.filter((e) => e.kind === "BILL"), (e) => e.amount);
   const paid = sum(entries, paidOf);
   const unpaid = sum(entries, unpaidOf);
-  return { billed, paid, balance: billed - paid, unpaid, entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
+  return { billed, paid, balance: billed - paid, unpaid, advanceLeft: sum(entries, advanceOf), entries: entries.length, lastDate: entries.map((e) => e.date).sort().at(-1) };
 }
 
 /** One ledger per party per site. */
@@ -85,6 +93,8 @@ export interface Financials {
   vendorPaid: number;
   /** Vendor material not paid yet. */
   vendorUnpaid: number;
+  /** Advance given to vendors and not used up yet. */
+  vendorAdvanceLeft: number;
   contractorPaid: number;
   siteExpenses: number;
   totalExpenses: number;
@@ -115,6 +125,7 @@ export function financials(data: DataState, projectId?: string): Financials {
     clientDue: Math.max(0, contractAmount - received),
     vendorPaid,
     vendorUnpaid: sum(ledger.filter((e) => e.partyType === "VENDOR"), unpaidOf),
+    vendorAdvanceLeft: sum(ledger.filter((e) => e.partyType === "VENDOR"), advanceOf),
     contractorPaid,
     siteExpenses,
     totalExpenses,
@@ -167,7 +178,7 @@ export function cashBook(data: DataState, projectId?: string): CashRow[] {
         projectId: e.projectId,
         party: (e.partyType === "VENDOR" ? vendor : contractor).get(e.partyId) ?? "",
         partyHref: `${e.partyType === "VENDOR" ? "/vendors" : "/contractors"}/${e.partyId}?site=${e.projectId}`,
-        description: e.items?.length ? [e.items.map(itemLabel).join(", "), e.description].filter(Boolean).join(" · ") : e.description,
+        description: e.items?.length ? [e.items.map(itemLabel).join(", "), e.description].filter(Boolean).join(" · ") : e.advance ? `Advance · ${e.description}` : e.description,
         inflow: 0,
         outflow: paidOf(e),
       })),

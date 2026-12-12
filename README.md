@@ -47,6 +47,9 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
   - A payment can list the material it is for: item, size/grade, quantity, unit and rate, e.g.
     Steel 12mm · 2.5 Ton × Rs. 265 per Kg. Items bought in Ton can be priced per Kg (the default) or per Ton. The amount is worked out from the items.
     Leave the items empty for a plain payment such as an advance.
+  - **Advance payment:** money given before material comes (button on the vendor page, or
+    "Advance payment" in the entry form). Later material can be marked "Paid from advance":
+    it is taken from the advance, with no new cash out. Advance left is shown per vendor per site.
   - "Material received" shows the total of each item per site.
   - Units are your own too: "+ Add new unit" in the unit dropdown, or in Settings.
 - **Contractors:** each contractor has a separate ledger per site, with work bills and
@@ -83,7 +86,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (65 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (71 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance
