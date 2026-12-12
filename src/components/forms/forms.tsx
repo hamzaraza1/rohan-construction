@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { Plus, ShoppingCart, Truck } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
 import { useStore } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { balanceOf, vendorStatus } from "@/lib/calculations";
@@ -613,6 +614,39 @@ export function ExpenseForm({ expense, projectId, category, onClose }: { expense
         <FileDrop value={receipt} onChange={setReceipt} />
       </FormField>
     </FormModal>
+  );
+}
+
+// ---------------------------------------------------------------- material
+
+/**
+ * "Add material": first asks where it came from, then opens the vendor entry
+ * form or the market purchase form with the site already chosen.
+ */
+export function AddMaterialForm({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
+  const [from, setFrom] = useState<"VENDOR" | "MARKET" | null>(null);
+  if (from === "VENDOR") return <LedgerEntryForm type="VENDOR" projectId={projectId} onClose={onClose} />;
+  if (from === "MARKET") return <ExpenseForm projectId={projectId} category={MARKET_PURCHASE} onClose={onClose} />;
+  const choice = "flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-500 hover:bg-brand-50 focus:ring-2 focus:ring-brand-500/30 focus:outline-none";
+  return (
+    <Modal open onClose={onClose} title="Add material" description="Where did this material come from?" size="sm">
+      <div className="space-y-3">
+        <button type="button" className={choice} onClick={() => setFrom("VENDOR")}>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><Truck className="size-5" /></span>
+          <span>
+            <span className="block font-semibold text-slate-900">From a vendor</span>
+            <span className="block text-sm text-slate-500">Steel, cement, bricks from your regular suppliers. Paid, partly paid or unpaid.</span>
+          </span>
+        </button>
+        <button type="button" className={choice} onClick={() => setFrom("MARKET")}>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-50 text-accent-600"><ShoppingCart className="size-5" /></span>
+          <span>
+            <span className="block font-semibold text-slate-900">Bought from the market</span>
+            <span className="block text-sm text-slate-500">Membrane sheet, charpai, water cooler, layout accessories. Paid on the spot.</span>
+          </span>
+        </button>
+      </div>
+    </Modal>
   );
 }
 

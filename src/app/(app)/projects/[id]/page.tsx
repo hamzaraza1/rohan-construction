@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
-import { ArrowDownLeft, HandCoins, HardHat, MapPin, Pencil, Phone, Receipt, ShoppingCart, Trash2, Truck, User } from "lucide-react";
+import { ArrowDownLeft, HandCoins, HardHat, MapPin, Pencil, Phone, Receipt, Package, Trash2, Truck, User } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useTab } from "@/lib/use-tab";
 import { financials } from "@/lib/calculations";
@@ -18,10 +18,10 @@ import { ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { AccountsTable, BalanceText, CashBookTable, MaterialSummary, ClientPaymentsTable, ExpensesTable, WithdrawalsTable } from "@/components/domain/tables";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
-import { ClientPaymentForm, ExpenseForm, LedgerEntryForm, ProjectForm, WithdrawalForm } from "@/components/forms/forms";
+import { AddMaterialForm, ClientPaymentForm, ExpenseForm, LedgerEntryForm, ProjectForm, WithdrawalForm } from "@/components/forms/forms";
 
 const TABS = ["overview", "payments", "vendors", "contractors", "expenses", "withdrawals", "cashbook"] as const;
-type Form = "edit" | "payment" | "expense" | "market" | "withdrawal" | PartyType | null;
+type Form = "edit" | "payment" | "expense" | "market" | "material" | "withdrawal" | PartyType | null;
 
 function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -50,7 +50,7 @@ function ProjectPage() {
       <Button size="sm" variant="secondary" onClick={() => setForm("payment")}><ArrowDownLeft className="size-4" /> Client payment</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("VENDOR")}><Truck className="size-4" /> Vendor entry</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("CONTRACTOR")}><HardHat className="size-4" /> Contractor entry</Button>
-      <Button size="sm" variant="secondary" onClick={() => setForm("market")}><ShoppingCart className="size-4" /> Market purchase</Button>
+      <Button size="sm" variant="secondary" onClick={() => setForm("material")}><Package className="size-4" /> Add material</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("expense")}><Receipt className="size-4" /> Site expense</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("withdrawal")}><HandCoins className="size-4" /> Withdrawal</Button>
     </div>
@@ -168,8 +168,8 @@ function ProjectPage() {
       )}
       {tab === "vendors" && (
         <Card className="mt-6">
-          <CardHeader title="Material received at this site" description="Total of every item from all vendor payments" />
-          <MaterialSummary projectId={id} />
+          <CardHeader title="Material received at this site" description="Total of every item, from vendors and the market" />
+          <MaterialSummary projectId={id} withMarket />
         </Card>
       )}
       {tab === "contractors" && (
@@ -184,6 +184,7 @@ function ProjectPage() {
 
       {form === "edit" && <ProjectForm project={project} onClose={() => setForm(null)} />}
       {form === "payment" && <ClientPaymentForm projectId={id} onClose={() => setForm(null)} />}
+      {form === "material" && <AddMaterialForm projectId={id} onClose={() => setForm(null)} />}
       {(form === "expense" || form === "market") && <ExpenseForm projectId={id} category={form === "market" ? MARKET_PURCHASE : undefined} onClose={() => setForm(null)} />}
       {form === "withdrawal" && <WithdrawalForm projectId={id} onClose={() => setForm(null)} />}
       {(form === "VENDOR" || form === "CONTRACTOR") && <LedgerEntryForm type={form} projectId={id} onClose={() => setForm(null)} />}

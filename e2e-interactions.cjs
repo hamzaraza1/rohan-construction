@@ -204,6 +204,24 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   check("market purchase listed with items", (await visible(page.getByRole("cell", { name: /Charpai.*4 Nos/ }))) && (await visible(page.getByRole("cell", { name: "Rs. 27,000" }))));
   await page.getByPlaceholder("Search description, paid to…").fill("");
 
+  // 6c. Material page: add material from the sidebar, choose site and source
+  await page.getByRole("link", { name: "Material" }).first().click();
+  await page.waitForURL(/\/material/);
+  await page.getByRole("button", { name: "Add material" }).click();
+  check("add material asks vendor or market", (await visible(dialog().getByText("From a vendor"))) && (await visible(dialog().getByText("Bought from the market"))));
+  await dialog().getByText("Bought from the market").click();
+  await page.selectOption("#projectId", { label: "RC-2502 · Bahria Town Villa" });
+  await page.fill("#item-name-0", "Test water cooler");
+  await page.fill("#item-qty-0", "1");
+  await page.fill("#item-rate-0", "9500");
+  await save("Save");
+  await closed();
+  await page.getByPlaceholder("Search item, vendor, shop…").fill("Test water cooler");
+  check("material page lists market item with site", (await visible(page.getByRole("cell", { name: /Test water cooler/ }))) && (await visible(page.getByRole("cell", { name: /Bahria Town Villa/ }))));
+  await page.getByPlaceholder("Search item, vendor, shop…").fill("Al-Madina");
+  check("material page lists vendor material too", await visible(page.getByRole("cell", { name: /Cement.*150 Bags/ })));
+  await page.goto(BASE + "/expenses");
+
   // 7. Delete with confirmation
   await page.getByLabel("Date range").selectOption("all");
   await page.getByPlaceholder("Search description, paid to…").fill("Test generator");

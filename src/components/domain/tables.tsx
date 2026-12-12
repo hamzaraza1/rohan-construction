@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus } from "@/lib/calculations";
 import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
-import { EXPENSE_CATEGORIES } from "@/lib/mock-data";
+import { EXPENSE_CATEGORIES, MARKET_PURCHASE } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
 import { DateRangeFilter, ALL_TIME, inRange, type DateRange } from "@/components/ui/DateRangeFilter";
@@ -540,14 +540,18 @@ export function CashBookTable({ projectId, limit }: { projectId?: string; limit?
 // ------------------------------------------------------ material received
 
 /** Total quantity of each item received (from vendor payments), e.g. Steel 12mm: 7.5 Ton. */
-export function MaterialSummary({ partyId, projectId }: { partyId?: string; projectId?: string }) {
+export function MaterialSummary({ partyId, projectId, withMarket }: { partyId?: string; projectId?: string; withMarket?: boolean }) {
   const { data } = useStore();
   const lookup = useLookup();
   const rows = useMemo(() => {
     const map = new Map<string, { key: string; name: string; size?: string; unit: string; quantity: number; amount: number; rateQty: number; rateUnit: string; bills: number; vendors: Set<string> }>();
-    for (const e of data.ledger) {
-      if (e.partyType !== "VENDOR" || !e.items) continue;
-      if ((partyId && e.partyId !== partyId) || (projectId && e.projectId !== projectId)) continue;
+    const sources = [
+      ...data.ledger.filter((e) => e.partyType === "VENDOR" && (!partyId || e.partyId === partyId)).map((e) => ({ projectId: e.projectId, items: e.items, from: lookup.vendor.get(e.partyId)?.name ?? "" })),
+      ...(withMarket && !partyId ? data.expenses.filter((e) => e.category === MARKET_PURCHASE).map((e) => ({ projectId: e.projectId, items: e.items, from: "Market" })) : []),
+    ];
+    for (const e of sources) {
+      if (!e.items) continue;
+      if (projectId && e.projectId !== projectId) continue;
       for (const it of e.items) {
         const key = `${it.name.toLowerCase()}|${(it.size ?? "").toLowerCase()}|${it.unit}`;
         const row = map.get(key) ?? { key, name: it.name, size: it.size, unit: it.unit, quantity: 0, amount: 0, rateQty: 0, rateUnit: it.unit, bills: 0, vendors: new Set<string>() };
@@ -556,16 +560,16 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
         row.rateQty += qtyInRateUnit(it);
         row.rateUnit = it.rateUnit ?? it.unit;
         row.bills += 1;
-        row.vendors.add(e.partyId);
+        row.vendors.add(e.from);
         map.set(key, row);
       }
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.size ?? "").localeCompare(b.size ?? ""));
-  }, [data.ledger, partyId, projectId]);
+  }, [data.ledger, data.expenses, partyId, projectId, withMarket, lookup]);
   type R = (typeof rows)[number];
   const columns: Column<R>[] = [
     { key: "name", header: "Item", sortValue: (r) => r.name, render: (r) => <span className="font-medium text-slate-900">{r.name}{r.size && <span className="block text-xs font-normal text-slate-500">{r.size}</span>}</span> },
-    ...(partyId ? [] : [{ key: "vendors", header: "Vendors", render: (r: R) => <span className="text-slate-600">{[...r.vendors].map((v) => lookup.vendor.get(v)?.name).join(", ")}</span> }]),
+    ...(partyId ? [] : [{ key: "vendors", header: withMarket ? "From" : "Vendors", render: (r: R) => <span className="text-slate-600">{[...r.vendors].join(", ")}</span> }]),
     { key: "qty", header: "Total received", align: "right", sortValue: (r) => r.quantity, render: (r) => <span className="font-semibold">{formatQty(r.quantity)} {r.unit}</span> },
     { key: "rate", header: "Avg. rate", align: "right", render: (r) => <span className="whitespace-nowrap">{money(r.rateQty ? r.amount / r.rateQty : 0)}/{r.rateUnit}</span> },
     { key: "amount", header: "Amount", align: "right", sortValue: (r) => r.amount, render: (r) => money(r.amount) },
@@ -578,7 +582,7 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
       rowKey={(r) => r.key}
       hidePagination={rows.length <= 10}
       emptyTitle="No material received yet"
-      emptyDescription="Vendor payments with material items will be totalled here."
+      emptyDescription={withMarket ? "Material entries with items will be totalled here." : "Vendor entries with material items will be totalled here."}
       footer={(rs) => (
         <tr>
           <td className="px-4 py-3" colSpan={columns.length - 3}>Total</td>
@@ -587,5 +591,113 @@ export function MaterialSummary({ partyId, projectId }: { partyId?: string; proj
         </tr>
       )}
     />
+  );
+}
+
+// ------------------------------------------------------------- material list
+
+type MaterialRow = { id: string; date: string; projectId: string; source: "VENDOR" | "MARKET"; from: string; fromHref?: string; items?: LedgerEntry["items"]; note: string; amount: number; status: "PAID" | "PARTLY" | "UNPAID"; paid: number; entry?: LedgerEntry; expense?: Expense };
+
+/** Every material entry, from vendors and from the market, newest first. */
+export function MaterialTable({ projectId }: { projectId?: string }) {
+  const { data, remove } = useStore();
+  const lookup = useLookup();
+  const [from, setFrom] = useState("");
+  const [status, setStatus] = useState("");
+  const [range, setRange] = useState<DateRange>(ALL_TIME);
+  const [edit, setEdit] = useState<MaterialRow>();
+  const rows = useMemo<MaterialRow[]>(() => {
+    const vendorRows: MaterialRow[] = data.ledger
+      .filter((e) => e.partyType === "VENDOR" && e.items?.length)
+      .map((e) => ({ id: e.id, date: e.date, projectId: e.projectId, source: "VENDOR", from: lookup.vendor.get(e.partyId)?.name ?? "", fromHref: `/vendors/${e.partyId}?site=${e.projectId}`, items: e.items, note: [e.billNo && `Bill # ${e.billNo}`, e.description].filter(Boolean).join(" · "), amount: e.amount, status: vendorStatus(e), paid: paidOf(e), entry: e }));
+    const marketRows: MaterialRow[] = data.expenses
+      .filter((e) => e.category === MARKET_PURCHASE)
+      .map((e) => ({ id: e.id, date: e.date, projectId: e.projectId, source: "MARKET", from: e.paidTo || "Market", items: e.items, note: e.description, amount: e.amount, status: "PAID", paid: e.amount, expense: e }));
+    return [...vendorRows, ...marketRows].filter((r) => (!projectId || r.projectId === projectId) && (!from || r.source === from) && (!status || (status === "UNPAID" ? r.status !== "PAID" : r.status === "PAID")) && inRange(r.date, range));
+  }, [data.ledger, data.expenses, lookup, projectId, from, status, range]);
+  const columns: Column<MaterialRow>[] = [
+    dateCol(),
+    ...(projectId ? [] : [{ key: "project", header: "Site", sortValue: (r: MaterialRow) => lookup.project.get(r.projectId)?.name ?? "", render: (r: MaterialRow) => <ProjectCell projectId={r.projectId} /> }]),
+    {
+      key: "from",
+      header: "From",
+      sortValue: (r) => r.from,
+      render: (r) => (
+        <span className="block min-w-32">
+          {r.fromHref ? <Link href={r.fromHref} className="font-medium text-brand-700 hover:underline">{r.from}</Link> : <span className="font-medium text-slate-800">{r.from}</span>}
+          <span className="block text-xs text-slate-500">{r.source === "VENDOR" ? "Vendor" : "Market"}</span>
+        </span>
+      ),
+    },
+    {
+      key: "items",
+      header: "Material",
+      render: (r) => (
+        <span className="block min-w-44">
+          {r.items?.length ? r.items.map((it, i) => (
+            <span key={i} className="block text-slate-800">
+              <span className="font-medium">{it.name}</span>
+              {it.size && <span className="text-slate-600"> {it.size}</span>}
+              <span className="text-slate-600"> · {formatQty(it.quantity)} {it.unit}</span>
+              <span className="text-xs text-slate-500"> × {money(it.rate)}/{it.rateUnit ?? it.unit}</span>
+            </span>
+          )) : <span className="text-slate-500">—</span>}
+          {r.note && <span className="block text-xs text-slate-500">{r.note}</span>}
+        </span>
+      ),
+    },
+    { key: "status", header: "Status", render: (r) => (r.status === "UNPAID" ? <Badge tone="amber">Unpaid</Badge> : r.status === "PARTLY" ? <Badge tone="blue">Partly paid</Badge> : <Badge tone="green">Paid</Badge>) },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      sortValue: (r) => r.amount,
+      render: (r) => (
+        <span className={cn("block font-semibold", r.status === "UNPAID" ? "text-amber-700" : "text-slate-900")}>
+          {money(r.amount)}
+          {r.status === "PARTLY" && <span className="block text-xs font-medium text-amber-700">Due {money(r.amount - r.paid)}</span>}
+        </span>
+      ),
+    },
+    { key: "actions", header: <span className="sr-only">Actions</span>, render: (r) => <RowActions onEdit={() => setEdit(r)} onDelete={() => (r.entry ? remove("ledger", r.id) : remove("expenses", r.id))} deleteTitle="Delete this material entry?" /> },
+  ];
+  return (
+    <>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.id}
+        initialSort={{ key: "date", dir: "desc" }}
+        pageSize={25}
+        searchText={(r) => `${r.from} ${r.note} ${r.items?.map((i) => `${i.name} ${i.size ?? ""}`).join(" ") ?? ""} ${lookup.project.get(r.projectId)?.name ?? ""}`}
+        searchPlaceholder="Search item, vendor, shop…"
+        emptyTitle="No material yet"
+        emptyDescription="Use Add material to record what came to a site."
+        toolbar={
+          <>
+            <FilterSelect label="From" value={from} onChange={setFrom}>
+              <option value="">Vendors & market</option>
+              <option value="VENDOR">Vendors only</option>
+              <option value="MARKET">Market only</option>
+            </FilterSelect>
+            <FilterSelect label="Status" value={status} onChange={setStatus}>
+              <option value="">Paid & unpaid</option>
+              <option value="PAID">Paid only</option>
+              <option value="UNPAID">Unpaid / partly paid</option>
+            </FilterSelect>
+            <DateRangeFilter value={range} onChange={setRange} />
+          </>
+        }
+        footer={(rs) => (
+          <tr>
+            <td className="px-4 py-3" colSpan={columns.length - 2}>Total ({rs.length}) · still due {money(sum(rs, (r) => r.amount - r.paid))}</td>
+            <td className="tabular px-4 py-3 text-right">{money(sum(rs, (r) => r.amount))}</td>
+            <td />
+          </tr>
+        )}
+      />
+      {edit?.entry && <LedgerEntryForm type="VENDOR" entry={edit.entry} onClose={() => setEdit(undefined)} />}
+      {edit?.expense && <ExpenseForm expense={edit.expense} onClose={() => setEdit(undefined)} />}
+    </>
   );
 }

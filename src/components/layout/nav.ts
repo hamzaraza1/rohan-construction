@@ -1,4 +1,4 @@
-import { BarChart3, Building2, HandCoins, HardHat, LayoutDashboard, Receipt, Settings, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Package, Building2, HandCoins, HardHat, LayoutDashboard, Receipt, Settings, Truck, Wallet, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -18,6 +18,7 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
   {
     section: "Ledgers",
     items: [
+      { href: "/material", label: "Material", icon: Package },
       { href: "/vendors", label: "Vendors", icon: Truck },
       { href: "/contractors", label: "Contractors", icon: HardHat },
     ],
