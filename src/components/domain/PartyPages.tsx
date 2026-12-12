@@ -2,9 +2,9 @@
 
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Banknote, HandCoins, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Banknote, FileSignature, HandCoins, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
-import { accounts, paidOf, partyTotals, sum } from "@/lib/calculations";
+import { accounts, contractOf, paidOf, partyTotals, sum } from "@/lib/calculations";
 import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
 import { todayIso } from "@/lib/dates";
 import type { EntryKind, Party, PartyType } from "@/lib/types";
@@ -19,7 +19,7 @@ import { ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { AccountsTable, BalanceText, LedgerTable, MaterialSummary } from "./tables";
 import { RowActions } from "./RowActions";
-import { LedgerEntryForm, PartyForm } from "@/components/forms/forms";
+import { ContractForm, LedgerEntryForm, PartyForm } from "@/components/forms/forms";
 import { cn } from "@/lib/cn";
 
 const keyOf = (t: PartyType) => (t === "VENDOR" ? "vendors" : "contractors");
@@ -34,6 +34,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
   const [entry, setEntry] = useState<EntryKind | "ADVANCE" | null>(null);
   const [status, setStatus] = useState("active");
   const [view, setView] = useState<"list" | "ledgers">("list");
+  const [contract, setContract] = useState(false);
 
   const rows = useMemo(
     () => parties.map((p) => ({ ...p, t: partyTotals(data, type, p.id) })).filter((p) => status === "all" || (status === "active") === p.isActive),
@@ -103,6 +104,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
         description={`Each ${L.one.toLowerCase()} has a separate ledger for every site`}
         actions={
           <>
+            {!isVendor && <Button variant="secondary" onClick={() => setContract(true)}><FileSignature className="size-4" /> Add contract</Button>}
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
             {isVendor && <Button variant="secondary" onClick={() => setEntry("ADVANCE")}><HandCoins className="size-4" /> Advance payment</Button>}
             <Button variant="secondary" onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
@@ -120,7 +122,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
           </>
         ) : (
           <>
-            <StatCard label="Total bills" value={formatMoney(sum(all, (a) => a.billed))} />
+            <StatCard label="Contracts + bills" value={formatMoney(sum(all, (a) => a.billed))} />
             <StatCard label="Total paid" value={formatMoney(sum(all, (a) => a.paid))} />
             <StatCard label="Payable" value={formatMoney(sum(all.filter((a) => a.balance > 0), (a) => a.balance))} hint={`${formatMoney(-sum(all.filter((a) => a.balance < 0), (a) => a.balance))} advance with them`} tone="warning" />
           </>
@@ -156,6 +158,7 @@ export function PartyListPage({ type }: { type: PartyType }) {
       )}
       {form && <PartyForm type={type} party={form.party} onClose={() => setForm(null)} onSaved={(id) => router.push(`${L.path}/${id}`)} />}
       {entry && <LedgerEntryForm type={type} kind={entry === "ADVANCE" ? "PAYMENT" : entry} advance={entry === "ADVANCE"} onClose={() => setEntry(null)} />}
+      {contract && <ContractForm onClose={() => setContract(false)} />}
     </>
   );
 }
@@ -175,12 +178,16 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
   const [form, setForm] = useState(false);
   const [entry, setEntry] = useState<EntryKind | "ADVANCE" | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [contract, setContract] = useState(false);
 
   const sites = useMemo(() => accounts(data, { partyType: type, partyId: id }).sort((a, b) => (lookup.project.get(a.projectId)?.name ?? "").localeCompare(lookup.project.get(b.projectId)?.name ?? "")), [data, type, id, lookup]);
   const t = useMemo(() => partyTotals(data, type, id), [data, type, id]);
   const site = params.get("site") ?? "";
   const setSite = (s: string) => router.replace(s ? `${pathname}?site=${s}` : pathname, { scroll: false });
   const selected = sites.find((s) => s.projectId === site);
+
+  const siteContract = !isVendor && site ? contractOf(data.ledger, id, site) : undefined;
+  const contracts = isVendor ? [] : data.ledger.filter((e) => e.contract && e.partyType === "CONTRACTOR" && e.partyId === id);
 
   if (!party) return <Card><EmptyState title={`${L.one} not found`} description="It may have been deleted." /></Card>;
   const project = site ? lookup.project.get(site) : undefined;
@@ -200,6 +207,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
         }
         actions={
           <>
+            {!isVendor && <Button variant="secondary" onClick={() => setContract(true)}><FileSignature className="size-4" /> {siteContract ? "Edit contract" : "Contract"}</Button>}
             {!isVendor && <Button variant="secondary" onClick={() => setEntry("BILL")}><FileText className="size-4" /> Add bill</Button>}
             {isVendor && <Button variant="secondary" onClick={() => setEntry("ADVANCE")}><HandCoins className="size-4" /> Advance payment</Button>}
             <Button onClick={() => setEntry("PAYMENT")}><Banknote className="size-4" /> {isVendor ? "Add entry" : "Add payment"}</Button>
@@ -219,7 +227,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
           </>
         ) : (
           <>
-            <StatCard label="Total bills" value={formatMoney(t.billed)} hint="All sites" />
+            <StatCard label="Contract + bills" value={formatMoney(t.billed)} hint={contracts.length ? `Contracts ${formatMoney(sum(contracts, (c) => c.amount))}` : "No contract yet"} />
             <StatCard label="Total paid" value={formatMoney(t.paid)} hint="All sites" />
             <StatCard label="Payable" value={formatMoney(t.payable)} hint={t.advance > 0 ? `${formatMoney(t.advance)} advance on some sites` : "All sites"} tone="warning" />
           </>
@@ -230,9 +238,31 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
       <div className="no-print flex gap-3 overflow-x-auto pb-2">
         <SiteChip active={!site} onClick={() => setSite("")} title="All sites" sub={`${t.entries} entries`} value={isVendor ? t.paid : t.balance} unpaid={isVendor ? t.unpaid : undefined} advance={isVendor ? sum(sites, (a) => Math.max(0, a.advanceLeft)) : undefined} />
         {sites.map((s) => (
-          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={lookup.project.get(s.projectId)?.code ?? ""} value={isVendor ? s.paid : s.balance} unpaid={isVendor ? s.unpaid : undefined} advance={isVendor ? Math.max(0, s.advanceLeft) : undefined} />
+          <SiteChip key={s.projectId} active={site === s.projectId} onClick={() => setSite(s.projectId)} title={lookup.project.get(s.projectId)?.name ?? ""} sub={[lookup.project.get(s.projectId)?.code, !isVendor && contractOf(data.ledger, id, s.projectId) ? `Contract ${formatMoney(contractOf(data.ledger, id, s.projectId)!.amount)}` : ""].filter(Boolean).join(" · ")} value={isVendor ? s.paid : s.balance} unpaid={isVendor ? s.unpaid : undefined} advance={isVendor ? Math.max(0, s.advanceLeft) : undefined} />
         ))}
       </div>
+
+      {!isVendor && selected && siteContract && (
+        <Card className="mt-3">
+          <CardHeader
+            title={`Contract: ${project?.name ?? ""}`}
+            description={siteContract.description !== "Contract" ? siteContract.description : `Agreed on ${formatDate(siteContract.date)}`}
+            actions={<Button size="sm" variant="secondary" onClick={() => setContract(true)}><Pencil className="size-4" /> Edit</Button>}
+          />
+          <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
+            <div><p className="text-xs text-slate-500">Contract amount</p><p className="tabular text-lg font-semibold text-slate-900">{formatMoney(siteContract.amount)}</p></div>
+            <div><p className="text-xs text-slate-500">Extra bills</p><p className="tabular text-lg font-semibold text-slate-900">{formatMoney(selected.billed - siteContract.amount)}</p></div>
+            <div><p className="text-xs text-slate-500">Paid</p><p className="tabular text-lg font-semibold text-emerald-700">{formatMoney(selected.paid)}</p></div>
+            <div><p className="text-xs text-slate-500">{selected.balance >= 0 ? "Remaining to pay" : "Paid extra"}</p><p className={cn("tabular text-lg font-semibold", selected.balance >= 0 ? "text-amber-700" : "text-blue-700")}>{formatMoney(Math.abs(selected.balance))}</p></div>
+          </div>
+          {siteContract.notIncluded && (
+            <div className="border-t border-slate-100 px-5 py-4 text-sm">
+              <p className="font-medium text-slate-700">Not included in this contract</p>
+              <p className="mt-1 whitespace-pre-line text-slate-600">{siteContract.notIncluded}</p>
+            </div>
+          )}
+        </Card>
+      )}
 
       <Card className="mt-3">
         <CardHeader
@@ -242,7 +272,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
               `Paid ${formatMoney(selected ? selected.paid : t.paid)} · Unpaid ${formatMoney(selected ? selected.unpaid : t.unpaid)}` +
               ((selected ? selected.advanceLeft : sum(sites, (a) => a.advanceLeft)) > 0 ? ` · Advance left ${formatMoney(selected ? selected.advanceLeft : sum(sites, (a) => Math.max(0, a.advanceLeft)))}` : "")
             ) : selected ? (
-              <>Bills {formatMoney(selected.billed)} · Paid {formatMoney(selected.paid)} · Balance <BalanceText value={selected.balance} /></>
+              <>{siteContract ? "Contract + bills" : "Bills"} {formatMoney(selected.billed)} · Paid {formatMoney(selected.paid)} · Balance <BalanceText value={selected.balance} /></>
             ) : (
               "Pick a site above to see its own ledger with a running balance"
             )
@@ -259,6 +289,7 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
       )}
 
       {form && <PartyForm type={type} party={party} onClose={() => setForm(false)} />}
+      {contract && <ContractForm partyId={id} projectId={site || undefined} onClose={() => setContract(false)} />}
       {entry && <LedgerEntryForm type={type} partyId={id} projectId={site || undefined} kind={entry === "ADVANCE" ? "PAYMENT" : entry} advance={entry === "ADVANCE"} onClose={() => setEntry(null)} />}
       <ConfirmDialog
         open={confirm}

@@ -5,7 +5,7 @@ import { Check, Plus, ShoppingCart, Truck, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { useExpenseCategories, useStore, useUnits } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
-import { advanceOf, balanceOf, sum, VENDOR_STATUS_LABELS, vendorStatus } from "@/lib/calculations";
+import { advanceOf, balanceOf, contractOf, sum, VENDOR_STATUS_LABELS, vendorStatus } from "@/lib/calculations";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
@@ -781,6 +781,71 @@ export function AddMaterialForm({ projectId, onClose }: { projectId?: string; on
         </button>
       </div>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- contract
+
+type ContractF = { partyId: string; projectId: string; date: string; amount: string; description: string; notIncluded: string };
+
+/** The agreed contract for one contractor on one site: amount and what is NOT included. */
+export function ContractForm({ partyId, projectId, onClose }: { partyId?: string; projectId?: string; onClose: () => void }) {
+  const { data, add, update } = useStore();
+  const toast = useToast();
+  const existingFor = (pid: string, site: string) => (pid && site ? contractOf(data.ledger, pid, site) : undefined);
+  const start = existingFor(partyId ?? "", projectId ?? "");
+  const { values, bind, errors, handleSubmit } = useForm<ContractF>(
+    { partyId: partyId ?? "", projectId: projectId ?? "", date: start?.date ?? today(), amount: amountText(start?.amount), description: start?.description ?? "", notIncluded: start?.notIncluded ?? "" },
+    (v) => clean({ partyId: required(v.partyId, "Contractor"), projectId: required(v.projectId, "Project"), date: checkDate(v.date), amount: checkAmount(v.amount) }) as Errors<ContractF>,
+  );
+  const existing = existingFor(values.partyId, values.projectId);
+  const submit = handleSubmit((v) => {
+    const row = {
+      partyType: "CONTRACTOR" as const,
+      partyId: v.partyId,
+      projectId: v.projectId,
+      kind: "BILL" as const,
+      contract: true,
+      date: v.date,
+      amount: parseAmount(v.amount),
+      description: v.description.trim() || "Contract",
+      notIncluded: v.notIncluded.trim() || undefined,
+    };
+    const cur = existingFor(v.partyId, v.projectId);
+    if (cur) update("ledger", cur.id, row);
+    else add("ledger", row);
+    toast(cur ? "Contract updated" : "Contract added");
+    onClose();
+  });
+  return (
+    <FormModal title={existing ? "Edit contract" : "Add contract"} description="The total amount agreed with this contractor for one site" onClose={onClose} onSubmit={submit}>
+      <Grid>
+        <FormField label="Contractor" htmlFor="partyId" error={errors.partyId} required>
+          <Select {...bind("partyId")}>
+            <option value="">Select contractor…</option>
+            {data.contractors.filter((p) => p.isActive || p.id === values.partyId).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.work}</option>)}
+          </Select>
+        </FormField>
+        <FormField label="Project (site)" htmlFor="projectId" error={errors.projectId} required>
+          <ProjectSelect {...bind("projectId")} />
+        </FormField>
+      </Grid>
+      {existing && !start && <InfoBox tone="amber">This contractor already has a contract on this site. Saving will update it.</InfoBox>}
+      <Grid>
+        <FormField label="Contract amount (Rs.)" htmlFor="amount" error={errors.amount} required>
+          <Input {...bind("amount")} inputMode="decimal" placeholder="e.g. 2500000" />
+        </FormField>
+        <FormField label="Date" htmlFor="date" error={errors.date} required>
+          <Input {...bind("date")} type="date" />
+        </FormField>
+      </Grid>
+      <FormField label="Work in the contract" htmlFor="description">
+        <Input {...bind("description")} placeholder="Optional, e.g. Sublet: grey structure and finishing" />
+      </FormField>
+      <FormField label="Not included in this contract" htmlFor="notIncluded" hint="Type anything that is not part of this contract.">
+        <Textarea {...bind("notIncluded")} rows={3} placeholder="e.g. Colour / paint, steel work (grills, doors)" />
+      </FormField>
+    </FormModal>
   );
 }
 

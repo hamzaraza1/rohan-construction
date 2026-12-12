@@ -169,6 +169,21 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await save("Save");
   await closed();
   check("contractor site chip shows balance", await visible(page.getByRole("button", { name: /DHA Phase 6 House.*Rs\. 90,000/ })));
+  // Contract for this contractor on that site, with what is not included
+  await page.getByRole("button", { name: "DHA Phase 6 House" }).first().click();
+  await page.getByRole("button", { name: "Contract", exact: true }).click();
+  check("contract form opens for this site", (await visible(dialog().getByText("Add contract"))) && (await page.inputValue("#projectId")) !== "");
+  await page.fill("#amount", "500000");
+  await page.fill("#notIncluded", "Colour, steel work (grill, doors)");
+  await save("Save");
+  await closed();
+  check("contract card: amount, extra bills, remaining", (await visible(page.getByText("Contract: DHA Phase 6 House"))) && (await visible(page.getByText("Rs. 590,000").first())));
+  check("not included text shown", await visible(page.getByText("Colour, steel work (grill, doors)").first()));
+  await page.getByRole("button", { name: "Add payment" }).click();
+  await page.fill("#amount", "450000");
+  await save("Save");
+  await closed();
+  check("remaining = contract + extra bills − paid", await visible(page.getByText("Remaining to pay").locator("..").getByText("Rs. 140,000")));
   await page.getByRole("button", { name: "Delete contractor" }).click();
   check("delete blocked when ledger has entries", await visible(page.getByText(/has ledger entries/)));
 

@@ -54,6 +54,9 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
   - Units are your own too: "+ Add new unit" in the unit dropdown, or in Settings.
 - **Contractors:** each contractor has a separate ledger per site, with work bills and
   payments (advance / installment) and a running balance.
+  - **Contract:** the total agreed with a contractor for one site (e.g. a sublet), with a
+    free-text "Not included in this contract" field (e.g. colour, steel work like grills/doors).
+    Remaining to pay = contract + extra bills − payments.
 - **Material** (sidebar): one page for all material coming to the sites. "Add material" asks
   where it came from (vendor or market), then which site. Filter by site, vendor/market and
   paid/unpaid; "Totals by item" shows the total quantity of each item per site.
@@ -86,7 +89,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (71 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (75 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

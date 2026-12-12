@@ -3,7 +3,7 @@
 //   Vendors: simple entries (with material details), each Paid, Partly paid, Unpaid or
 //     "Paid from advance". Only money actually paid is cash out.
 //   Vendor advance left (per vendor, per site) = advances given − material settled from advance.
-//   Contractor ledger balance (per contractor, per site) = bills − payments
+//   Contractor ledger balance (per contractor, per site) = (contract amount + extra bills) − payments
 //     positive = we still owe them, negative = advance sitting with them
 //   Total expenses = vendor payments + contractor payments + site expenses
 //   Available cash = client payments − total expenses − partner withdrawals
@@ -39,6 +39,10 @@ export interface Balance {
   entries: number;
   lastDate?: string;
 }
+
+/** The contract entry of one contractor on one site, if any. */
+export const contractOf = (ledger: LedgerEntry[], partyId: string, projectId: string) =>
+  ledger.find((e) => e.partyType === "CONTRACTOR" && e.contract && e.partyId === partyId && e.projectId === projectId);
 
 export function balanceOf(entries: LedgerEntry[]): Balance {
   const billed = sum(entries.filter((e) => e.kind === "BILL"), (e) => e.amount);

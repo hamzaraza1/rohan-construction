@@ -13,7 +13,7 @@ import { DateRangeFilter, ALL_TIME, inRange, type DateRange } from "@/components
 import { Badge, ProjectStatusBadge } from "@/components/ui/Badge";
 import { AttachmentChip } from "@/components/ui/FileDrop";
 import { RowActions } from "./RowActions";
-import { ClientPaymentForm, ExpenseForm, LedgerEntryForm, WithdrawalForm } from "@/components/forms/forms";
+import { ClientPaymentForm, ContractForm, ExpenseForm, LedgerEntryForm, WithdrawalForm } from "@/components/forms/forms";
 import { cn } from "@/lib/cn";
 
 const money = (n: number) => formatMoney(n);
@@ -178,7 +178,12 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
       header: isVendor ? "Material / note" : "Description",
       render: (r) => (
         <div className="min-w-40">
-          {r.items?.length ? (
+          {r.contract ? (
+            <span className="block text-slate-800">
+              <Badge tone="violet">Contract</Badge> <span className="font-medium">{r.description}</span>
+              {r.notIncluded && <span className="mt-0.5 block text-xs text-slate-500">Not included: {r.notIncluded}</span>}
+            </span>
+          ) : r.items?.length ? (
             <ul className="space-y-0.5">
               {r.items.map((it, i) => (
                 <li key={i} className="text-slate-800">
@@ -217,7 +222,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
           { key: "paid", header: "Paid", align: "right" as const, render: (r: R) => (r.kind === "PAYMENT" ? <span className="text-emerald-700">{money(r.amount)}</span> : <span className="text-slate-300">—</span>) },
         ]),
     ...(single ? [{ key: "running", header: "Balance", align: "right" as const, render: (r: R) => <BalanceText value={r.running} /> }] : []),
-    { key: "actions", header: <span className="sr-only">Actions</span>, render: (r) => <RowActions onEdit={() => setEdit(r)} onDelete={() => remove("ledger", r.id)} deleteTitle={`Delete this ${r.kind === "BILL" ? "bill" : "payment"}?`} /> },
+    { key: "actions", header: <span className="sr-only">Actions</span>, render: (r) => <RowActions onEdit={() => setEdit(r)} onDelete={() => remove("ledger", r.id)} deleteTitle={`Delete this ${r.contract ? "contract" : r.kind === "BILL" ? "bill" : "payment"}?`} /> },
   ];
   const lead = columns.length - (isVendor ? 2 : single ? 4 : 3);
 
@@ -290,7 +295,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
           );
         }}
       />
-      {edit && <LedgerEntryForm type={type} entry={edit} onClose={() => setEdit(undefined)} />}
+      {edit && (edit.contract ? <ContractForm partyId={edit.partyId} projectId={edit.projectId} onClose={() => setEdit(undefined)} /> : <LedgerEntryForm type={type} entry={edit} onClose={() => setEdit(undefined)} />)}
     </>
   );
 }

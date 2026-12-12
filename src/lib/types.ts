@@ -81,6 +81,10 @@ export interface LedgerEntry {
   advance?: boolean;
   /** Vendor entries only: material settled from advance already given (no new cash out). */
   fromAdvance?: boolean;
+  /** Contractor only: the agreed contract for this site (a BILL for the full amount). One per contractor per site. */
+  contract?: boolean;
+  /** Contract only: work NOT included in the contract, in your own words. */
+  notIncluded?: string;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;
