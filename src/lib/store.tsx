@@ -9,7 +9,10 @@ import { createEmptyData, createMockData, EXPENSE_CATEGORIES, MARKET_PURCHASE } 
 import type { CollectionKey, DataState } from "./types";
 import { UNITS } from "./format";
 
-const STORAGE_KEY = "rohan-data-v2";
+const STORAGE_KEY = "rohan-data-v3";
+// Entries saved under the old key were cleared on request (Dec 2026); only company
+// settings, partners, categories and units carry over. The old key is left as a backup.
+const OLD_STORAGE_KEY = "rohan-data-v2";
 const SESSION_KEY = "rohan-simple-session-v1";
 
 type Item<K extends CollectionKey> = DataState[K][number];
@@ -90,7 +93,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { data, session, loaded } = root;
 
   useEffect(() => {
-    dispatch({ type: "hydrate", data: readStorage<DataState>(STORAGE_KEY), session: readStorage<Session>(SESSION_KEY) });
+    let saved = readStorage<DataState>(STORAGE_KEY);
+    if (!saved) {
+      const old = readStorage<DataState>(OLD_STORAGE_KEY);
+      if (old) {
+        const fresh = createEmptyData();
+        saved = { ...fresh, partners: old.partners?.length ? old.partners : fresh.partners, settings: { ...fresh.settings, ...old.settings } };
+      }
+    }
+    dispatch({ type: "hydrate", data: saved, session: readStorage<Session>(SESSION_KEY) });
   }, []);
 
   useEffect(() => {
