@@ -1,4 +1,6 @@
-import type { EntryKind, PartyType, PaymentMethod, ProjectStatus } from "./types";
+import type { EntryKind, PartyType, PaymentMethod, ProjectStatus, ProjectType } from "./types";
+
+export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = { WITH_MATERIAL: "With Material", LABOUR_RATE: "Labour rate" };
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
 

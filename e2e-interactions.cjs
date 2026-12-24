@@ -45,12 +45,17 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.goto(BASE + "/projects");
   check("sample data loads", await visible(page.getByText("DHA Phase 6 House")));
 
-  // 2. Create project (single With Material type, no type selector)
+  // 2. Create project (With Material or Labour rate)
   await page.goto(BASE + "/projects");
   await page.getByRole("button", { name: "New project" }).click();
   await save("Create project");
   check("project form: validation", await visible(dialog().getByText("Project name is required")));
-  check("no project-type selector", (await dialog().getByLabel(/project type|contract type/i).count()) === 0 && (await visible(dialog().getByText("With Material"))));
+  await dialog().getByRole("radio", { name: "Labour rate" }).check({ force: true });
+  await page.fill("#labourRate", "450");
+  await page.fill("#coveredArea", "3000");
+  check("labour rate × covered area fills the contract amount", (await page.inputValue("#contractAmount")) === "1350000");
+  await dialog().getByRole("radio", { name: "With Material" }).check({ force: true });
+  check("With Material hides the labour rate fields", (await page.locator("#labourRate").count()) === 0);
   await page.fill("#name", "Test Garden Town House");
   await page.fill("#clientName", "Nadia Hussain");
   await page.fill("#clientPhone", "0300-5556667");

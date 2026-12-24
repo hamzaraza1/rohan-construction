@@ -39,7 +39,7 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 ## Modules
 
 - **Dashboard:** company totals, cash flow chart, biggest payables, recent transactions, project summary.
-- **Projects:** one contract type only (**With Material**). Cards and table view. Project page tabs:
+- **Projects:** two contract types: **With Material**, and **Labour rate** (client buys material; Rs. per Sq ft × covered area fills the contract amount; no vendor or material buttons on the site). Cards and table view. Project page tabs:
   overview, client payments, vendors, contractors, site expenses, withdrawals, cash book.
 - **Client payments:** cash, bank transfer, cheque.
 - **Vendors:** one simple entry per purchase, kept separately per site, with a
@@ -90,7 +90,7 @@ npm run lint
 E2E_BASE=http://localhost:3000 node e2e-interactions.cjs   # needs the app running
 ```
 
-`e2e-interactions.cjs` drives the app in a browser (77 checks). Among them:
+`e2e-interactions.cjs` drives the app in a browser (78 checks). Among them:
 - form validation
 - creating a project
 - vendor payments with items (quantity × rate), contractor site ledgers with running balance

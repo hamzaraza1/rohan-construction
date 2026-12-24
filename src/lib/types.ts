@@ -12,7 +12,10 @@ export interface AttachmentInfo {
   size: number;
 }
 
-/** Every project is a "With Material" contract (the only type for now). */
+/** WITH_MATERIAL: the company buys material and pays labour.
+ *  LABOUR_RATE: the client buys material; the company is paid a labour rate per Sq ft of covered area. */
+export type ProjectType = "WITH_MATERIAL" | "LABOUR_RATE";
+
 export interface Project {
   id: string;
   code: string;
@@ -25,6 +28,11 @@ export interface Project {
   endDate?: string;
   status: ProjectStatus;
   notes?: string;
+  /** Missing = WITH_MATERIAL (projects made before the type existed). */
+  type?: ProjectType;
+  /** Labour rate projects: Rs. per Sq ft and covered area in Sq ft. */
+  labourRate?: number;
+  coveredArea?: number;
 }
 
 export interface ClientPayment {

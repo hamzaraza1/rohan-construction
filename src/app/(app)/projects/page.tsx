@@ -8,7 +8,7 @@ import { formatMoney, PROJECT_STATUS_LABELS } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { ProjectStatusBadge, ProgressBar } from "@/components/ui/Badge";
+import { Badge, ProjectStatusBadge, ProgressBar } from "@/components/ui/Badge";
 import { FilterSelect } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { BalanceText, ProjectsTable, useProjectRows } from "@/components/domain/tables";
@@ -34,7 +34,7 @@ export default function ProjectsPage() {
 
   return (
     <>
-      <PageHeader title="Projects" description="All projects are With Material contracts" actions={<Button onClick={() => setForm(true)}><Plus className="size-4" /> New project</Button>} />
+      <PageHeader title="Projects" description="With Material and Labour rate projects" actions={<Button onClick={() => setForm(true)}><Plus className="size-4" /> New project</Button>} />
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         {view === "cards" && (
@@ -68,7 +68,10 @@ export default function ProjectsPage() {
                   <h2 className="truncate font-semibold text-slate-900 group-hover:text-brand-700">{p.name}</h2>
                   <p className="truncate text-sm text-slate-500">{p.clientName}</p>
                 </div>
-                <ProjectStatusBadge status={p.status} />
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <ProjectStatusBadge status={p.status} />
+                  {p.type === "LABOUR_RATE" && <Badge tone="violet">Labour rate</Badge>}
+                </div>
               </div>
               <p className="mt-2 flex items-center gap-1 truncate text-xs text-slate-500"><MapPin className="size-3.5 shrink-0" /> {p.location}</p>
               <div className="mt-4">

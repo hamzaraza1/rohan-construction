@@ -6,12 +6,12 @@ import { ArrowDownLeft, HandCoins, HardHat, MapPin, Pencil, Phone, Receipt, Pack
 import { useStore } from "@/lib/store";
 import { useTab } from "@/lib/use-tab";
 import { financials } from "@/lib/calculations";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, formatQty, PROJECT_TYPE_LABELS } from "@/lib/format";
 import type { PartyType } from "@/lib/types";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, DetailList, StatCard } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { ProjectStatusBadge, ProgressBar } from "@/components/ui/Badge";
+import { Badge, ProjectStatusBadge, ProgressBar } from "@/components/ui/Badge";
 import { Tabs } from "@/components/ui/Tabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/ui/Modal";
@@ -45,12 +45,13 @@ function ProjectPage() {
   };
   const hasRecords = counts.payments + counts.vendors + counts.contractors + counts.expenses + counts.withdrawals > 0;
 
+  const labour = project.type === "LABOUR_RATE";
   const add = (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="secondary" onClick={() => setForm("payment")}><ArrowDownLeft className="size-4" /> Client payment</Button>
-      <Button size="sm" variant="secondary" onClick={() => setForm("VENDOR")}><Truck className="size-4" /> Vendor entry</Button>
+      {!labour && <Button size="sm" variant="secondary" onClick={() => setForm("VENDOR")}><Truck className="size-4" /> Vendor entry</Button>}
       <Button size="sm" variant="secondary" onClick={() => setForm("CONTRACTOR")}><HardHat className="size-4" /> Contractor entry</Button>
-      <Button size="sm" variant="secondary" onClick={() => setForm("material")}><Package className="size-4" /> Add material</Button>
+      {!labour && <Button size="sm" variant="secondary" onClick={() => setForm("material")}><Package className="size-4" /> Add material</Button>}
       <Button size="sm" variant="secondary" onClick={() => setForm("expense")}><Receipt className="size-4" /> Site expense</Button>
       <Button size="sm" variant="secondary" onClick={() => setForm("withdrawal")}><HandCoins className="size-4" /> Withdrawal</Button>
     </div>
@@ -64,6 +65,7 @@ function ProjectPage() {
         meta={
           <>
             <ProjectStatusBadge status={project.status} />
+            {labour && <Badge tone="violet">Labour rate</Badge>}
             <span className="flex items-center gap-1"><User className="size-4 text-slate-400" /> {project.clientName}</span>
             <span className="flex items-center gap-1"><Phone className="size-4 text-slate-400" /> {project.clientPhone}</span>
             <span className="flex items-center gap-1"><MapPin className="size-4 text-slate-400" /> {project.location}</span>
@@ -136,7 +138,8 @@ function ProjectPage() {
               </div>
               <DetailList
                 items={[
-                  ["Contract type", "With Material"],
+                  ["Contract type", PROJECT_TYPE_LABELS[project.type ?? "WITH_MATERIAL"]],
+                  ...(labour ? ([["Labour rate", `${formatMoney(project.labourRate ?? 0)} per Sq ft${project.coveredArea ? ` × ${formatQty(project.coveredArea)} Sq ft` : ""}`]] as [string, string][]) : []),
                   ["Contract amount", formatMoney(project.contractAmount)],
                   ["Still to receive", formatMoney(f.clientDue)],
                   ["Start date", formatDate(project.startDate)],

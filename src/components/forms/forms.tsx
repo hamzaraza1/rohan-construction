@@ -8,7 +8,7 @@ import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useFo
 import { advanceOf, balanceOf, contractOf, sum, VENDOR_STATUS_LABELS, vendorStatus } from "@/lib/calculations";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount, CONTRACT_RATE_UNITS } from "@/lib/format";
-import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
+import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, ProjectType, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
 import { FileDrop } from "@/components/ui/FileDrop";
 import { Button } from "@/components/ui/Button";
@@ -26,7 +26,24 @@ function nextCode(projects: Project[]) {
   return `RC-${yy}${String(max + 1).padStart(2, "0")}`;
 }
 
-type ProjectF = { name: string; code: string; clientName: string; clientPhone: string; location: string; contractAmount: string; startDate: string; endDate: string; status: ProjectStatus; notes: string };
+type ProjectF = {
+  name: string;
+  code: string;
+  clientName: string;
+  clientPhone: string;
+  location: string;
+  contractAmount: string;
+  startDate: string;
+  endDate: string;
+  status: ProjectStatus;
+  notes: string;
+  type: ProjectType;
+  labourRate: string;
+  coveredArea: string;
+};
+
+const numOr0 = (s: string) => (s.trim() && Number.isFinite(parseAmount(s)) ? parseAmount(s) : 0);
+const checkQty = (s: string) => (/^\d+(\.\d{1,3})?$/.test(s.replace(/,/g, "").trim()) && parseAmount(s) > 0 ? undefined : "Enter a valid quantity");
 
 export function ProjectForm({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved?: (id: string) => void }) {
   const { data, add, update } = useStore();
@@ -43,6 +60,9 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
       endDate: project?.endDate ?? "",
       status: project?.status ?? "ACTIVE",
       notes: project?.notes ?? "",
+      type: project?.type ?? "WITH_MATERIAL",
+      labourRate: project?.labourRate ? String(project.labourRate) : "",
+      coveredArea: project?.coveredArea ? String(project.coveredArea) : "",
     },
     (v) =>
       clean({
@@ -52,6 +72,8 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
         clientPhone: checkPhone(v.clientPhone),
         location: required(v.location, "Site location"),
         contractAmount: checkAmount(v.contractAmount),
+        labourRate: v.type === "LABOUR_RATE" ? checkAmount(v.labourRate) : undefined,
+        coveredArea: v.type === "LABOUR_RATE" && v.coveredArea.trim() ? checkQty(v.coveredArea) : undefined,
         startDate: checkDate(v.startDate, { notFuture: false }),
         endDate: v.endDate ? checkDate(v.endDate, { notFuture: false, min: v.startDate }) : v.status === "COMPLETED" ? "Completion date is required" : undefined,
       }) as Errors<ProjectF>,
@@ -69,6 +91,9 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
       endDate: v.endDate || undefined,
       status: v.status,
       notes: v.notes.trim() || undefined,
+      type: v.type,
+      labourRate: v.type === "LABOUR_RATE" ? numOr0(v.labourRate) || undefined : undefined,
+      coveredArea: v.type === "LABOUR_RATE" ? numOr0(v.coveredArea) || undefined : undefined,
     };
     if (project) {
       update("projects", project.id, row);
@@ -82,8 +107,28 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
     }
   });
 
+  // Labour rate × covered area fills the contract amount (it can still be changed by hand).
+  const setLabour = (key: "labourRate" | "coveredArea", value: string) => {
+    set(key, value);
+    const r = key === "labourRate" ? numOr0(value) : numOr0(values.labourRate);
+    const a = key === "coveredArea" ? numOr0(value) : numOr0(values.coveredArea);
+    if (r > 0 && a > 0) set("contractAmount", String(Math.round(r * a)));
+  };
+  const labour = values.type === "LABOUR_RATE";
+
   return (
-    <FormModal title={project ? "Edit project" : "New project"} description="All projects are With Material contracts." onClose={onClose} onSubmit={submit} size="lg" submitLabel={project ? "Save changes" : "Create project"}>
+    <FormModal title={project ? "Edit project" : "New project"} description="Choose the contract type, then the site and client details." onClose={onClose} onSubmit={submit} size="lg" submitLabel={project ? "Save changes" : "Create project"}>
+      <FormField label="Contract type">
+        <Segmented
+          name="projectType"
+          value={values.type}
+          onChange={(t) => set("type", t)}
+          options={[
+            { value: "WITH_MATERIAL" as const, label: "With Material" },
+            { value: "LABOUR_RATE" as const, label: "Labour rate" },
+          ]}
+        />
+      </FormField>
       <Grid>
         <FormField label="Project name" htmlFor="name" error={errors.name} required>
           <Input {...bind("name")} placeholder="e.g. DHA Phase 7 House" />
@@ -101,6 +146,16 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
       <FormField label="Site location" htmlFor="location" error={errors.location} required>
         <Input {...bind("location")} placeholder="Plot, block, area, city" />
       </FormField>
+      {labour && (
+        <Grid>
+          <FormField label="Labour rate (Rs. per Sq ft)" htmlFor="labourRate" error={errors.labourRate} required>
+            <Input {...bind("labourRate")} onChange={(e) => setLabour("labourRate", e.target.value)} inputMode="decimal" placeholder="e.g. 450" />
+          </FormField>
+          <FormField label="Covered area (Sq ft)" htmlFor="coveredArea" error={errors.coveredArea} hint="Rate × area fills the contract amount.">
+            <Input {...bind("coveredArea")} onChange={(e) => setLabour("coveredArea", e.target.value)} inputMode="decimal" placeholder="e.g. 3000" />
+          </FormField>
+        </Grid>
+      )}
       <Grid cols={3}>
         <FormField label="Contract amount (Rs.)" htmlFor="contractAmount" error={errors.contractAmount} required>
           <Input {...bind("contractAmount")} inputMode="decimal" placeholder="0" />
@@ -122,7 +177,11 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
       <FormField label="Notes" htmlFor="notes">
         <Textarea {...bind("notes")} rows={2} placeholder="Covered area, floors, anything to remember" />
       </FormField>
-      <InfoBox>Contract type: <b>With Material</b>. The company buys material and pays labour; the client pays the agreed contract amount.</InfoBox>
+      {labour ? (
+        <InfoBox>Contract type: <b>Labour rate</b>. The client buys the material; the company pays labour and is paid the rate per Sq ft.</InfoBox>
+      ) : (
+        <InfoBox>Contract type: <b>With Material</b>. The company buys material and pays labour; the client pays the agreed contract amount.</InfoBox>
+      )}
     </FormModal>
   );
 }
@@ -785,8 +844,6 @@ export function AddMaterialForm({ projectId, onClose }: { projectId?: string; on
 }
 
 // ---------------------------------------------------------------- contract
-
-const checkQty = (s: string) => (/^\d+(\.\d{1,3})?$/.test(s.replace(/,/g, "").trim()) && parseAmount(s) > 0 ? undefined : "Enter a valid quantity");
 
 type ContractF = { partyId: string; projectId: string; date: string; amount: string; description: string; notIncluded: string; rate: string; rateUnit: string; rateQty: string };
 
