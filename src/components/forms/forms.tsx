@@ -7,7 +7,7 @@ import { useExpenseCategories, useStore, useUnits } from "@/lib/store";
 import { checkAmount, checkDate, checkPhone, parseAmount, required, today, useForm, type Errors } from "@/lib/form";
 import { advanceOf, balanceOf, contractOf, sum, VENDOR_STATUS_LABELS, vendorStatus } from "@/lib/calculations";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
-import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount } from "@/lib/format";
+import { formatMoney, PARTY_LABELS, PROJECT_STATUS_LABELS, UNITS, RATE_UNITS, defaultRateUnit, itemAmount, CONTRACT_RATE_UNITS } from "@/lib/format";
 import type { AttachmentInfo, ClientPayment, EntryKind, Expense, LedgerEntry, Party, PartyType, Partner, PaymentMethod, Project, ProjectStatus, Withdrawal } from "@/lib/types";
 import { Checkbox, FormField, Input, Segmented, Select, Textarea } from "@/components/ui/Field";
 import { FileDrop } from "@/components/ui/FileDrop";
@@ -786,7 +786,9 @@ export function AddMaterialForm({ projectId, onClose }: { projectId?: string; on
 
 // ---------------------------------------------------------------- contract
 
-type ContractF = { partyId: string; projectId: string; date: string; amount: string; description: string; notIncluded: string };
+const checkQty = (s: string) => (/^\d+(\.\d{1,3})?$/.test(s.replace(/,/g, "").trim()) && parseAmount(s) > 0 ? undefined : "Enter a valid quantity");
+
+type ContractF = { partyId: string; projectId: string; date: string; amount: string; description: string; notIncluded: string; rate: string; rateUnit: string; rateQty: string };
 
 /** The agreed contract for one contractor on one site: amount and what is NOT included. */
 export function ContractForm({ partyId, projectId, onClose }: { partyId?: string; projectId?: string; onClose: () => void }) {
@@ -794,10 +796,36 @@ export function ContractForm({ partyId, projectId, onClose }: { partyId?: string
   const toast = useToast();
   const existingFor = (pid: string, site: string) => (pid && site ? contractOf(data.ledger, pid, site) : undefined);
   const start = existingFor(partyId ?? "", projectId ?? "");
-  const { values, bind, errors, handleSubmit } = useForm<ContractF>(
-    { partyId: partyId ?? "", projectId: projectId ?? "", date: start?.date ?? today(), amount: amountText(start?.amount), description: start?.description ?? "", notIncluded: start?.notIncluded ?? "" },
-    (v) => clean({ partyId: required(v.partyId, "Contractor"), projectId: required(v.projectId, "Project"), date: checkDate(v.date), amount: checkAmount(v.amount) }) as Errors<ContractF>,
+  const { values, set, bind, errors, handleSubmit } = useForm<ContractF>(
+    {
+      partyId: partyId ?? "",
+      projectId: projectId ?? "",
+      date: start?.date ?? today(),
+      amount: amountText(start?.amount),
+      description: start?.description ?? "",
+      notIncluded: start?.notIncluded ?? "",
+      rate: start?.rate ? String(start.rate) : "",
+      rateUnit: start?.rateUnit ?? "Sq ft",
+      rateQty: start?.rateQty ? String(start.rateQty) : "",
+    },
+    (v) =>
+      clean({
+        partyId: required(v.partyId, "Contractor"),
+        projectId: required(v.projectId, "Project"),
+        date: checkDate(v.date),
+        amount: checkAmount(v.amount),
+        rate: v.rate.trim() ? checkAmount(v.rate) : undefined,
+        rateQty: v.rateQty.trim() ? checkQty(v.rateQty) : undefined,
+      }) as Errors<ContractF>,
   );
+  const num = (s: string) => (s.trim() && Number.isFinite(parseAmount(s)) ? parseAmount(s) : 0);
+  // Rate × quantity fills the contract amount (it can still be changed by hand).
+  const setRatePart = (key: "rate" | "rateQty", value: string) => {
+    set(key, value);
+    const r = key === "rate" ? num(value) : num(values.rate);
+    const q = key === "rateQty" ? num(value) : num(values.rateQty);
+    if (r > 0 && q > 0) set("amount", String(Math.round(r * q)));
+  };
   const existing = existingFor(values.partyId, values.projectId);
   const submit = handleSubmit((v) => {
     const row = {
@@ -810,6 +838,9 @@ export function ContractForm({ partyId, projectId, onClose }: { partyId?: string
       amount: parseAmount(v.amount),
       description: v.description.trim() || "Contract",
       notIncluded: v.notIncluded.trim() || undefined,
+      rate: num(v.rate) || undefined,
+      rateUnit: num(v.rate) ? v.rateUnit : undefined,
+      rateQty: num(v.rate) && num(v.rateQty) ? num(v.rateQty) : undefined,
     };
     const cur = existingFor(v.partyId, v.projectId);
     if (cur) update("ledger", cur.id, row);
@@ -831,6 +862,19 @@ export function ContractForm({ partyId, projectId, onClose }: { partyId?: string
         </FormField>
       </Grid>
       {existing && !start && <InfoBox tone="amber">This contractor already has a contract on this site. Saving will update it.</InfoBox>}
+      <Grid>
+        <FormField label="Rate (Rs.)" htmlFor="rate" error={errors.rate} hint="The rate the work was given at.">
+          <div className="flex gap-2">
+            <Input {...bind("rate")} onChange={(e) => setRatePart("rate", e.target.value)} inputMode="decimal" placeholder="e.g. 350" />
+            <Select id="rateUnit" aria-label="Rate per" value={values.rateUnit} onChange={(e) => set("rateUnit", e.target.value)} style={{ width: "9rem", flex: "none" }}>
+              {CONTRACT_RATE_UNITS.map((u) => <option key={u} value={u}>per {u}</option>)}
+            </Select>
+          </div>
+        </FormField>
+        <FormField label={`Total ${values.rateUnit} (optional)`} htmlFor="rateQty" error={errors.rateQty} hint="Rate × this fills the contract amount.">
+          <Input {...bind("rateQty")} onChange={(e) => setRatePart("rateQty", e.target.value)} inputMode="decimal" placeholder="e.g. 2000" />
+        </FormField>
+      </Grid>
       <Grid>
         <FormField label="Contract amount (Rs.)" htmlFor="amount" error={errors.amount} required>
           <Input {...bind("amount")} inputMode="decimal" placeholder="e.g. 2500000" />
@@ -868,7 +912,7 @@ export function WithdrawalForm({ withdrawal, partnerId, projectId, onClose }: { 
     onClose();
   });
   return (
-    <FormModal title={withdrawal ? "Edit withdrawal" : "Record partner withdrawal"} description="Reduces the project's cash. Not counted as an expense." onClose={onClose} onSubmit={submit}>
+    <FormModal title={withdrawal ? "Edit withdrawal" : "Record partner withdrawal"} description="Taken out of this project: counted in its total expenses." onClose={onClose} onSubmit={submit}>
       <Grid>
         <FormField label="Partner" htmlFor="partnerId" error={errors.partnerId} required>
           <Select {...bind("partnerId")}>

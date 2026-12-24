@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useExpenseCategories, useLookup, useStore } from "@/lib/store";
 import { accounts, CASH_KIND_LABELS, cashBook, financials, sum, withRunningBalance, type CashKind, paidOf, unpaidOf, vendorStatus, advanceOf, VENDOR_STATUS_LABELS, VENDOR_STATUS_TONE, type VendorStatus } from "@/lib/calculations";
-import { formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
+import { contractRateLabel, formatDate, formatMoney, formatQty, PARTY_LABELS, PAYMENT_METHOD_LABELS, itemAmount, qtyInRateUnit } from "@/lib/format";
 import { MARKET_PURCHASE } from "@/lib/mock-data";
 import type { ClientPayment, Expense, LedgerEntry, PartyType, Withdrawal } from "@/lib/types";
 import { DataTable, FilterSelect, type Column } from "@/components/ui/DataTable";
@@ -181,6 +181,7 @@ export function LedgerTable({ type, partyId, projectId }: { type: PartyType; par
           {r.contract ? (
             <span className="block text-slate-800">
               <Badge tone="violet">Contract</Badge> <span className="font-medium">{r.description}</span>
+              {r.rate ? <span className="mt-0.5 block text-xs text-slate-500">Rate: {contractRateLabel(r)}</span> : null}
               {r.notIncluded && <span className="mt-0.5 block text-xs text-slate-500">Not included: {r.notIncluded}</span>}
             </span>
           ) : r.items?.length ? (

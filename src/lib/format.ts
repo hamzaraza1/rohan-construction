@@ -74,3 +74,13 @@ export const qtyInRateUnit = (i: { quantity: number; unit: string; rateUnit?: st
 export const itemLabel = (i: { name: string; size?: string; quantity: number; unit: string }) => `${i.name}${i.size ? ` ${i.size}` : ""} · ${formatQty(i.quantity)} ${i.unit}`;
 
 export const ENTRY_KIND_LABELS: Record<EntryKind, string> = { BILL: "Bill", PAYMENT: "Payment" };
+
+/** What a contractor's rate is counted per. */
+export const CONTRACT_RATE_UNITS = ["Sq ft", "Sq yard", "Running ft", "Cubic ft", "Day", "Month", "Floor", "Unit"] as const;
+
+/** e.g. "Rs. 350 per Sq ft × 2,000 Sq ft" */
+export function contractRateLabel(e: { rate?: number; rateUnit?: string; rateQty?: number }) {
+  if (!e.rate) return "";
+  const unit = e.rateUnit || "Sq ft";
+  return `${formatMoney(e.rate)} per ${unit}` + (e.rateQty ? ` × ${formatQty(e.rateQty)} ${unit}` : "");
+}

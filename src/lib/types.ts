@@ -85,6 +85,11 @@ export interface LedgerEntry {
   contract?: boolean;
   /** Contract only: work NOT included in the contract, in your own words. */
   notIncluded?: string;
+  /** Contract only: the rate the work was given at, e.g. Rs. 350 per Sq ft. */
+  rate?: number;
+  rateUnit?: string;
+  /** Contract only: quantity the rate applies to (e.g. 2,000 Sq ft), if known. */
+  rateQty?: number;
   /** Payments only. */
   method?: PaymentMethod;
   reference?: string;

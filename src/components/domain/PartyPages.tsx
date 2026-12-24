@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Banknote, FileSignature, HandCoins, FileText, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useLookup, useStore } from "@/lib/store";
 import { accounts, contractOf, paidOf, partyTotals, sum } from "@/lib/calculations";
-import { formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
+import { contractRateLabel, formatDate, formatMoney, PARTY_LABELS } from "@/lib/format";
 import { todayIso } from "@/lib/dates";
 import type { EntryKind, Party, PartyType } from "@/lib/types";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -250,7 +250,11 @@ export function PartyDetailPage({ type }: { type: PartyType }) {
             actions={<Button size="sm" variant="secondary" onClick={() => setContract(true)}><Pencil className="size-4" /> Edit</Button>}
           />
           <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-            <div><p className="text-xs text-slate-500">Contract amount</p><p className="tabular text-lg font-semibold text-slate-900">{formatMoney(siteContract.amount)}</p></div>
+            <div>
+              <p className="text-xs text-slate-500">Contract amount</p>
+              <p className="tabular text-lg font-semibold text-slate-900">{formatMoney(siteContract.amount)}</p>
+              {siteContract.rate ? <p className="tabular text-xs text-slate-500">Rate: {contractRateLabel(siteContract)}</p> : null}
+            </div>
             <div><p className="text-xs text-slate-500">Extra bills</p><p className="tabular text-lg font-semibold text-slate-900">{formatMoney(selected.billed - siteContract.amount)}</p></div>
             <div><p className="text-xs text-slate-500">Paid</p><p className="tabular text-lg font-semibold text-emerald-700">{formatMoney(selected.paid)}</p></div>
             <div><p className="text-xs text-slate-500">{selected.balance >= 0 ? "Remaining to pay" : "Paid extra"}</p><p className={cn("tabular text-lg font-semibold", selected.balance >= 0 ? "text-amber-700" : "text-blue-700")}>{formatMoney(Math.abs(selected.balance))}</p></div>

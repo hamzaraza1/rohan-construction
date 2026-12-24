@@ -173,11 +173,14 @@ const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`${o
   await page.getByRole("button", { name: "DHA Phase 6 House" }).first().click();
   await page.getByRole("button", { name: "Contract", exact: true }).click();
   check("contract form opens for this site", (await visible(dialog().getByText("Add contract"))) && (await page.inputValue("#projectId")) !== "");
-  await page.fill("#amount", "500000");
+  await page.fill("#rate", "250");
+  await page.fill("#rateQty", "2000");
+  check("rate × quantity fills the contract amount", (await page.inputValue("#amount")) === "500000");
   await page.fill("#notIncluded", "Colour, steel work (grill, doors)");
   await save("Save");
   await closed();
   check("contract card: amount, extra bills, remaining", (await visible(page.getByText("Contract: DHA Phase 6 House"))) && (await visible(page.getByText("Rs. 590,000").first())));
+  check("contract rate shown", await visible(page.getByText("Rate: Rs. 250 per Sq ft × 2,000 Sq ft").first()));
   check("not included text shown", await visible(page.getByText("Colour, steel work (grill, doors)").first()));
   await page.getByRole("button", { name: "Add payment" }).click();
   await page.fill("#amount", "450000");
