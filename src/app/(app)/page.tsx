@@ -64,8 +64,8 @@ export default function DashboardPage() {
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:gap-4 xl:grid-cols-5">
         <StatCard label="Client payments" value={formatMoneyShort(f.received)} hint={`${formatMoneyShort(f.clientDue)} still to receive`} icon={<ArrowDownLeft className="size-5" />} tone="positive" />
-        <StatCard label="Total expenses" value={formatMoneyShort(f.totalExpenses)} hint="Vendors + contractors + site" icon={<Receipt className="size-5" />} />
-        <StatCard label="Cash in hand" value={formatMoneyShort(f.cash)} hint={`After ${formatMoneyShort(f.withdrawals)} partner withdrawals`} icon={<Wallet className="size-5" />} tone={f.cash < 0 ? "negative" : "brand"} />
+        <StatCard label="Total expenses" value={formatMoneyShort(f.totalExpenses)} hint={`Incl. ${formatMoneyShort(f.withdrawals)} partner withdrawals`} icon={<Receipt className="size-5" />} />
+        <StatCard label="Cash in hand" value={formatMoneyShort(f.cash)} hint="Received − total expenses" icon={<Wallet className="size-5" />} tone={f.cash < 0 ? "negative" : "brand"} />
         <StatCard label="Paid to vendors" value={formatMoneyShort(f.vendorPaid)} hint={[f.vendorUnpaid ? `${formatMoneyShort(f.vendorUnpaid)} unpaid` : "Nothing unpaid", f.vendorAdvanceLeft > 0 ? `${formatMoneyShort(f.vendorAdvanceLeft)} advance` : ""].filter(Boolean).join(" · ")} icon={<Truck className="size-5" />} />
         <StatCard label="Owed to contractors" value={formatMoneyShort(f.contractorPayable)} hint={f.contractorAdvance ? `${formatMoneyShort(f.contractorAdvance)} advance with contractors` : "No advances"} icon={<HardHat className="size-5" />} tone="warning" />
       </div>
@@ -96,7 +96,7 @@ export default function DashboardPage() {
               ))}
               <li className="flex items-center gap-3 border-t border-slate-100 pt-3 text-sm">
                 <span className="size-2.5" />
-                <span className="flex-1 text-slate-600">Partner withdrawals <span className="text-xs text-slate-400">(not an expense)</span></span>
+                <span className="flex-1 text-slate-600">Partner withdrawals <span className="text-xs text-slate-400">(also in total expenses)</span></span>
                 <span className="tabular font-medium text-slate-900">{formatMoney(f.withdrawals)}</span>
                 <span className="w-10" />
               </li>

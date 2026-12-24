@@ -5,9 +5,9 @@
 //   Vendor advance left (per vendor, per site) = advances given − material settled from advance.
 //   Contractor ledger balance (per contractor, per site) = (contract amount + extra bills) − payments
 //     positive = we still owe them, negative = advance sitting with them
-//   Total expenses = vendor payments + contractor payments + site expenses
-//   Available cash = client payments − total expenses − partner withdrawals
-//   Partner withdrawals reduce cash but are NOT an expense.
+//   Total expenses = vendor payments + contractor payments + site expenses + partner withdrawals
+//     (a withdrawal is taken out of the site it was drawn from)
+//   Available cash = client payments − total expenses
 
 import type { DataState, LedgerEntry, PartyType } from "./types";
 import { itemLabel } from "./format";
@@ -121,7 +121,7 @@ export function financials(data: DataState, projectId?: string): Financials {
   const contractorPaid = paid("CONTRACTOR");
   const siteExpenses = sum(on(data.expenses), (e) => e.amount);
   const withdrawals = sum(on(data.withdrawals), (w) => w.amount);
-  const totalExpenses = vendorPaid + contractorPaid + siteExpenses;
+  const totalExpenses = vendorPaid + contractorPaid + siteExpenses + withdrawals;
   const c = dues(accounts(data, { partyType: "CONTRACTOR", projectId }));
   return {
     contractAmount,
@@ -134,7 +134,7 @@ export function financials(data: DataState, projectId?: string): Financials {
     siteExpenses,
     totalExpenses,
     withdrawals,
-    cash: received - totalExpenses - withdrawals,
+    cash: received - totalExpenses,
     contractorBilled: billed("CONTRACTOR"),
     contractorPayable: c.payable,
     contractorAdvance: c.advance,

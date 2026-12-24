@@ -79,8 +79,8 @@ function ProjectPage() {
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Received from client" value={formatMoney(f.received)} hint={`${formatMoney(f.clientDue)} still to receive`} tone="positive" />
-        <StatCard label="Total expenses" value={formatMoney(f.totalExpenses)} hint="Vendors + contractors + site" />
-        <StatCard label="Cash in hand" value={formatMoney(f.cash)} hint={`After ${formatMoney(f.withdrawals)} withdrawals`} tone={f.cash < 0 ? "negative" : "brand"} />
+        <StatCard label="Total expenses" value={formatMoney(f.totalExpenses)} hint={`Vendors + contractors + site + ${formatMoney(f.withdrawals)} withdrawals`} />
+        <StatCard label="Cash in hand" value={formatMoney(f.cash)} hint="Received − total expenses" tone={f.cash < 0 ? "negative" : "brand"} />
         <StatCard label="Owed to contractors" value={formatMoney(f.contractorPayable)} hint={`Vendors unpaid ${formatMoney(f.vendorUnpaid)}`} tone="warning" />
       </div>
 

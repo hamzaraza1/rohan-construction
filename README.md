@@ -75,9 +75,9 @@ Sign in with `hamza@rohanconstruction.pk` and any password of 6+ characters.
 
 - **Contractor ledger balance** (per contractor, per site) = bills − payments. Vendors have no running balance, only paid and unpaid totals.
   Positive = we owe them. Negative = advance with them.
-- **Total expenses** = vendor payments + contractor payments + site expenses.
-- **Cash in hand** = client payments − total expenses − partner withdrawals.
-- Partner withdrawals reduce cash but are **not** an expense.
+- **Total expenses** = vendor payments + contractor payments + site expenses + partner withdrawals.
+- **Cash in hand** = client payments − total expenses.
+- Partner withdrawals count in total expenses and are taken out of the site they were drawn from.
 
 All formulas are in `src/lib/calculations.ts`.
 
